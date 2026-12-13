@@ -13,12 +13,12 @@
             "state": {
               "type": "markdown",
               "state": {
-                "file": "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/01 - Business-Client Requirements and Accounting Vocabulary.md",
+                "file": "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/02 - The Accounting Equation, Accounts, and Journals.md",
                 "mode": "preview",
                 "source": false
               },
               "icon": "lucide-file",
-              "title": "01 - Business-Client Requirements and Accounting Vocabulary"
+              "title": "02 - The Accounting Equation, Accounts, and Journals"
             }
           }
         ]
@@ -196,6 +196,7 @@
   },
   "active": "403e8a6efcf72b37",
   "lastOpenFiles": [
+    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/01 - Business-Client Requirements and Accounting Vocabulary.md",
     "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/Unit.md",
     "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/Course.md",
     "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/04 - Preference Share Dividends and Special Equity Changes/01 - Preference Share Dividend Allocations.md",
@@ -230,7 +231,6 @@
     "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/02 - Treasury Shares and Other Capital Transactions/02 - Accounting for Share Retirement.md",
     "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/02 - Treasury Shares and Other Capital Transactions/01 - Treasury Share Reacquisition and Reissuance.md",
     "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/01 - Accounting for Share Capital/Unit.md",
-    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/01 - Accounting for Share Capital/04 - Share Capital Fundamentals Knowledge Check.md",
-    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/01 - Accounting for Share Capital/03 - Legal Capital and Share Issuance Costs.md"
+    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/01 - Accounting for Share Capital/04 - Share Capital Fundamentals Knowledge Check.md"
   ]
 }
