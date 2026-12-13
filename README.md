@@ -1,6 +1,6 @@
-# Obsidian Sample Plugin
+# StrataLMS for Obsidian
 
-This is a sample plugin for Obsidian (https://obsidian.md).
+Back up StrataLMS courses into portable Markdown and JSON for offline reading in Obsidian.
 
 This project uses TypeScript to provide type checking and documentation.
 The repo depends on the latest plugin API (obsidian.d.ts) in TypeScript Definition format, which contains TSDoc comments describing what it does.
@@ -35,7 +35,7 @@ This repository includes a small vault at `sample-vault/`. Start the watcher wit
 npm run dev
 ```
 
-The build copies `main.js`, `manifest.json`, and `styles.css` into the sample vault's plugin folder. Open `sample-vault/` as a vault in Obsidian, then enable **Sample Plugin** under **Settings → Community plugins**.
+The build copies `main.js`, `manifest.json`, and `styles.css` into the sample vault's plugin folder. Open `sample-vault/` as a vault in Obsidian, then enable **StrataLMS** under **Settings → Community plugins**.
 
 After changing source files, reload the plugin or restart the vault to load the new build.
 

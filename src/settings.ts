@@ -1,43 +1,55 @@
 import { App, PluginSettingTab, Setting } from 'obsidian';
-import MyPlugin from './main';
+import type StrataLMSPlugin from './main';
 
-/** The settings this plugin saves. */
-export interface MyPluginSettings {
-	/** An example text setting. */
-	mySetting: string;
+export interface StrataLMSSettings {
+	instanceUrl: string;
+	email: string;
+	accessToken: string;
+	rememberDevice: boolean;
+	backupDirectory: string;
+	autoDownloadImages: boolean;
+	preserveActivityJson: boolean;
+	generateIndexes: boolean;
+	preserveLocalModifications: boolean;
+	archiveRemovedActivities: boolean;
+	concurrentDownloads: number;
 }
 
-/** The value of each setting until the user changes it. */
-export const DEFAULT_SETTINGS: MyPluginSettings = {
-	mySetting: 'default',
+export const DEFAULT_SETTINGS: StrataLMSSettings = {
+	instanceUrl: '', email: '', accessToken: '', rememberDevice: false,
+	backupDirectory: 'StrataLMS', autoDownloadImages: true, preserveActivityJson: true,
+	generateIndexes: true, preserveLocalModifications: true, archiveRemovedActivities: true,
+	concurrentDownloads: 4,
 };
 
-/** The plugin's tab in the Obsidian settings window. */
-export class SampleSettingTab extends PluginSettingTab {
-	plugin: MyPlugin;
+export class StrataLMSSettingTab extends PluginSettingTab {
+	constructor(app: App, private readonly plugin: StrataLMSPlugin) { super(app, plugin); }
 
-	constructor(app: App, plugin: MyPlugin) {
-		super(app, plugin);
-		this.plugin = plugin;
-	}
-
-	/** Builds the tab's content each time the user opens it. */
 	display(): void {
 		const { containerEl } = this;
-
 		containerEl.empty();
-
-		new Setting(containerEl)
-			.setName('Settings #1')
-			.setDesc("It's a secret")
-			.addText((text) =>
-				text
-					.setPlaceholder('Enter your secret')
-					.setValue(this.plugin.settings.mySetting)
-					.onChange(async (value) => {
-						this.plugin.settings.mySetting = value;
-						await this.plugin.saveSettings();
-					}),
-			);
+		new Setting(containerEl).setName('Connection').setHeading();
+		new Setting(containerEl).setName('Instance URL').setDesc('The stratalms deployment to connect to.').addText((text) => text
+			.setPlaceholder('https://lms.example.edu').setValue(this.plugin.settings.instanceUrl)
+			.onChange(async (value) => { this.plugin.settings.instanceUrl = value.trim().replace(/\/$/, ''); await this.plugin.saveSettings(); }));
+		new Setting(containerEl).setName('Backup directory').setDesc('Folder inside the vault for course backups.').addText((text) => text
+			.setValue(this.plugin.settings.backupDirectory).onChange(async (value) => {
+				this.plugin.settings.backupDirectory = value.trim() || DEFAULT_SETTINGS.backupDirectory;
+				await this.plugin.saveSettings();
+			}));
+		new Setting(containerEl).setName('Remember this device').setDesc('Remember the session token. Your password is never stored.').addToggle((toggle) => toggle
+			.setValue(this.plugin.settings.rememberDevice).onChange(async (value) => {
+				this.plugin.settings.rememberDevice = value;
+				if (!value) this.plugin.settings.accessToken = '';
+				await this.plugin.saveSettings();
+			}));
+		new Setting(containerEl).setName('Download article images').addToggle((toggle) => toggle
+			.setValue(this.plugin.settings.autoDownloadImages).onChange(async (value) => {
+				this.plugin.settings.autoDownloadImages = value; await this.plugin.saveSettings();
+			}));
+		new Setting(containerEl).setName('Preserve activity JSON').setDesc('Keep original activity responses beside Markdown notes.').addToggle((toggle) => toggle
+			.setValue(this.plugin.settings.preserveActivityJson).onChange(async (value) => {
+				this.plugin.settings.preserveActivityJson = value; await this.plugin.saveSettings();
+			}));
 	}
 }

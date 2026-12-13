@@ -11,7 +11,7 @@ if you want to view the source, please visit the github repository of this plugi
 `;
 
 const prod = process.argv[2] === 'production';
-const samplePluginDir = path.resolve('sample-vault/.obsidian/plugins/sample-plugin');
+const samplePluginDir = path.resolve('sample-vault/.obsidian/plugins/stratalms');
 
 const syncSampleVault = {
 	name: 'sync-sample-vault',
