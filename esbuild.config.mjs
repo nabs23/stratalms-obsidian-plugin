@@ -1,4 +1,6 @@
 import esbuild from 'esbuild';
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import process from 'process';
 import { builtinModules } from 'node:module';
 
@@ -9,6 +11,23 @@ if you want to view the source, please visit the github repository of this plugi
 `;
 
 const prod = process.argv[2] === 'production';
+const samplePluginDir = path.resolve('sample-vault/.obsidian/plugins/sample-plugin');
+
+const syncSampleVault = {
+	name: 'sync-sample-vault',
+	setup(build) {
+		build.onEnd(async (result) => {
+			if (result.errors.length > 0) return;
+
+			await fs.mkdir(samplePluginDir, { recursive: true });
+			await Promise.all(
+				['main.js', 'manifest.json', 'styles.css'].map((file) =>
+					fs.copyFile(file, path.join(samplePluginDir, file)),
+				),
+			);
+		});
+	},
+};
 
 const context = await esbuild.context({
 	banner: {
@@ -39,6 +58,7 @@ const context = await esbuild.context({
 	treeShaking: true,
 	outfile: 'main.js',
 	minify: prod,
+	plugins: [syncSampleVault],
 });
 
 if (prod) {

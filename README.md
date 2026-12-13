@@ -27,6 +27,18 @@ Quick starting guide for new plugin devs:
 - Enable plugin in settings window.
 - For updates to the Obsidian API run `npm update` in the command line under your repo folder.
 
+### Test with the included sample vault
+
+This repository includes a small vault at `sample-vault/`. Start the watcher with:
+
+```bash
+npm run dev
+```
+
+The build copies `main.js`, `manifest.json`, and `styles.css` into the sample vault's plugin folder. Open `sample-vault/` as a vault in Obsidian, then enable **Sample Plugin** under **Settings → Community plugins**.
+
+After changing source files, reload the plugin or restart the vault to load the new build.
+
 ## Releasing new releases
 
 - Update your `manifest.json` with your new version number, such as `1.0.1`, and the minimum Obsidian version required for your latest release.

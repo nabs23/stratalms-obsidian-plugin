@@ -18,5 +18,10 @@ main.js
 # obsidian
 data.json
 
+# Generated plugin files for the included sample vault.
+sample-vault/.obsidian/plugins/sample-plugin/main.js
+sample-vault/.obsidian/plugins/sample-plugin/manifest.json
+sample-vault/.obsidian/plugins/sample-plugin/styles.css
+
 # Exclude macOS Finder (System Explorer) View States
 .DS_Store
