@@ -1,4 +1,4 @@
-/*
+Eve/*
 
 This CSS file will be included with your plugin, and
 available in the app when your plugin is enabled.
@@ -6,3 +6,245 @@ available in the app when your plugin is enabled.
 If your plugin does not need CSS, delete this file.
 
 */
+
+.stratalms-sidebar {
+	min-width: 0;
+}
+
+.stratalms-login {
+	display: flex;
+	flex-direction: column;
+	gap: 0.55rem;
+}
+
+.stratalms-login > p {
+	margin: 0 0 0.25rem;
+}
+
+.stratalms-login > input,
+.stratalms-course-search,
+.stratalms-offline-toggle {
+	box-sizing: border-box;
+	width: 100%;
+	max-width: 100%;
+}
+
+.stratalms-remember-device {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	min-width: 0;
+}
+
+.stratalms-remember-device > input {
+	flex: 0 0 auto;
+}
+
+.stratalms-sidebar-header {
+	margin-bottom: 0.6rem;
+}
+
+.stratalms-account-name {
+	margin: 0 0 0.55rem;
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+.stratalms-account-actions,
+.stratalms-course-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.4rem;
+}
+
+.stratalms-course-search {
+	margin-bottom: 0.25rem;
+}
+
+.stratalms-course-list,
+.stratalms-offline-list {
+	min-width: 0;
+}
+
+.stratalms-course-card {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: 0.4rem;
+	min-width: 0;
+	margin: 0.55rem 0;
+	padding: 0.6rem;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+	background: var(--background-secondary);
+}
+
+.stratalms-course-title {
+	min-width: 0;
+	font-weight: 600;
+	line-height: 1.35;
+	overflow-wrap: anywhere;
+}
+
+.stratalms-course-card > small {
+	color: var(--text-muted);
+	overflow-wrap: anywhere;
+}
+
+.stratalms-course-actions > button,
+.stratalms-course-action {
+	flex: 1 1 7rem;
+	min-width: 0;
+	max-width: 100%;
+	height: auto;
+	min-height: var(--input-height);
+	padding: 0.4rem 0.55rem;
+	white-space: normal;
+	line-height: 1.25;
+}
+
+.stratalms-course-progress {
+	font-weight: 600;
+}
+
+.stratalms-course-cancel {
+	align-self: flex-start;
+	flex: 0 0 auto;
+	width: auto;
+	max-width: 100%;
+	min-height: var(--input-height);
+	height: auto;
+	padding: 0.4rem 0.7rem;
+	white-space: normal;
+}
+
+.stratalms-offline-toggle {
+	margin-top: 0.5rem;
+	height: auto;
+	min-height: var(--input-height);
+	white-space: normal;
+}
+
+.stratalms-sidebar-settings {
+	margin-top: 0.75rem;
+	padding-top: 0.65rem;
+	border-top: 1px solid var(--background-modifier-border);
+}
+
+.stratalms-sidebar-settings > summary {
+	color: var(--text-muted);
+	cursor: pointer;
+	font-weight: 600;
+}
+
+.stratalms-sidebar-settings > button {
+	width: 100%;
+	margin-top: 0.5rem;
+	white-space: normal;
+}
+
+body.stratalms-hide-note-properties .metadata-container {
+	display: none !important;
+}
+
+body.stratalms-hide-inline-title .inline-title {
+	display: none !important;
+}
+
+.stratalms-mindmap-node {
+	display: flex;
+	align-items: center;
+	gap: 0.9rem;
+	position: relative;
+	padding: 0.2rem 0;
+}
+
+.stratalms-mindmap-node > span,
+.stratalms-mindmap-node > button {
+	font-weight: 600;
+	max-width: 24rem;
+	text-align: left;
+	white-space: normal;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+	padding: 0.55rem 0.8rem;
+	background: var(--background-secondary);
+}
+
+.stratalms-mindmap-node > button {
+	color: var(--text-normal);
+}
+
+.stratalms-mindmap-node > details {
+	display: flex;
+	align-items: center;
+	gap: 0.8rem;
+	margin: 0;
+}
+
+.stratalms-mindmap-muted {
+	opacity: 0.55;
+}
+
+.stratalms-mindmap summary {
+	color: var(--text-muted);
+	cursor: pointer;
+	font-size: var(--font-smaller);
+	list-style: none;
+	white-space: nowrap;
+}
+
+.stratalms-mindmap summary::-webkit-details-marker {
+	display: none;
+}
+
+.stratalms-mindmap summary::before {
+	content: '＋ ';
+}
+
+.stratalms-mindmap details[open] > summary::before {
+	content: '− ';
+}
+
+.stratalms-mindmap details[open] > div {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	gap: 0.35rem;
+	margin-left: 0.15rem;
+	padding-left: 1rem;
+	border-left: 1px solid var(--interactive-accent);
+}
+
+.stratalms-mindmap details[open] > div > .stratalms-mindmap-node::before {
+	content: '';
+	position: absolute;
+	left: -1rem;
+	width: 0.8rem;
+	border-top: 1px solid var(--interactive-accent);
+}
+
+.stratalms-mindmap-viewport {
+	max-height: 70vh;
+	overflow: auto;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+	padding: 0.75rem;
+	cursor: grab;
+	touch-action: none;
+	user-select: none;
+}
+
+.stratalms-mindmap-viewport:active {
+	cursor: grabbing;
+}
+
+.stratalms-mindmap {
+	display: inline-flex;
+	align-items: center;
+	transform: scale(var(--mindmap-zoom, 1));
+	transform-origin: top left;
+	min-width: max-content;
+	padding: 0.75rem;
+}

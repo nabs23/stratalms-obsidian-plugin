@@ -1,120 +1,50 @@
 # StrataLMS for Obsidian
 
-Back up StrataLMS courses into portable Markdown and JSON for offline reading in Obsidian.
+Back up courses from your StrataLMS instance into your Obsidian vault. The Markdown files can be read with the plugin disabled.
 
-This project uses TypeScript to provide type checking and documentation.
-The repo depends on the latest plugin API (obsidian.d.ts) in TypeScript Definition format, which contains TSDoc comments describing what it does.
+## Back up and read a course
 
-This sample plugin demonstrates some of the basic functionality the plugin API can do.
+1. Select **Open course browser** in the command palette or select the **Open StrataLMS** ribbon icon. Enter your instance URL, email, and password, then select **Connect to StrataLMS**.
+2. Select **Back up course** on a course card. The default backup directory is `StrataLMS/<instance>/<course>/`.
+   Backups fetch up to four activities at once by default. Adjust **Concurrent activity downloads** in settings. When you select **Cancel backup**, requests already in flight may finish before the checkpoint is saved. Select **Back up course** again to resume. With an unchanged course tree, the plugin reuses checkpointed activities whose local files still exist. A subsequent full update checks for remote content changes. After each finished run, `Data/backup-report.json` lists completed, unchanged, and failed activity IDs with failure messages.
+3. Open `Course.md` to navigate the course. To find a backup from the sidebar, select **Browse offline courses**. This works when signed out.
+4. Keep annotations under **My notes** in activity notes. Select **Check for updates** to preview file changes, conflicts, and removals. The preview contacts the instance and leaves vault files untouched. Selecting **Update course** checks the current data again, refreshes imported content and moves existing activity notes when their titles or positions change. If another note occupies the new path, the imported filename includes the activity ID. If local and remote edits conflict, inspect the copies in `Data/Conflicts/`. Course and unit indexes also support annotations under **My notes**. For older indexes without content markers, the original stays in place and the updated index is saved under `Data/Conflicts/`.
 
-- Adds a ribbon icon, which shows a Notice when clicked.
-- Adds a command "Open modal (simple)" which opens a Modal.
-- Adds a plugin setting tab to the settings page.
-- Registers a global click event and outputs a Notice on click.
-- Registers a global interval which logs 'setInterval' to the console.
+## Network access and stored data
 
-## First time developing plugins?
+Connecting sends your email and password to the instance you enter. Refreshing courses, backing up, updating, checking article video status, and signing out contact that instance using the session token. Desktop API reads retry rate-limit and temporary gateway responses up to two times, following `Retry-After` up to 60 seconds; cancelling a backup interrupts the retry wait. After you select **Download video**, the plugin streams the signed download URL returned by StrataLMS; that request goes to the URL's host and does not include your session token. Use the HTTPS address provided by your organization. Access depends on the permissions of your StrataLMS account.
 
-Quick starting guide for new plugin devs:
+The plugin saves your instance URL and email in plugin data. The password is used only to sign in. The token stays in memory unless you select **Remember this device**, which saves it in plugin data inside the vault configuration directory. Signing out clears the local token. If your vault sync or backup includes plugin data, it can also copy a remembered token.
 
-- Check if [someone already developed a plugin for what you want](https://obsidian.md/plugins)! There might be an existing plugin similar enough that you can partner up with.
-- Make a copy of this repo as a template with the "Use this template" button (login to GitHub if you don't see it).
-- Clone your repo to a local development folder. For convenience, you can place this folder in your `.obsidian/plugins/your-plugin-name` folder.
-- Install NodeJS, then run `npm i` in the command line under your repo folder.
-- Run `npm run dev` to compile your plugin from `src/main.ts` to `main.js`.
-- Make changes to `src/main.ts` (or create new `.ts` files). Those changes should be automatically compiled into `main.js`.
-- Reload Obsidian to load the new version of your plugin.
-- Enable plugin in settings window.
-- For updates to the Obsidian API run `npm update` in the command line under your repo folder.
+Course text, course metadata, backup manifests, and optionally activity JSON are stored in the vault. Anyone with access to these files can read them. Credential fields and signed URL query values are redacted from saved data; image-cache manifest keys are hashed. Signing out leaves downloaded courses available. Article images are downloaded into the course Assets folder during backup. Failed or disabled image downloads remain explicit links, so opening an imported note does not fetch remote images. Failures appear in Data/backup-report.json; retry them on the next update or select **Update course and retry images** in the activity note. The activity image control can also unlink downloaded images locally; files linked from another note stay in the vault. With **Preserve activity JSON** enabled, articles with flashcards include a **Study flashcards** button in reading view. Study in a desktop pop-out or a mobile tab. Ratings are saved in the course’s `Data/Reviews-<activity-id>.jsonl`; cards rated **Again** can be reviewed after a pass. For activities with backed-up self-check questions, **Practice questions** opens an offline practice view. Answer attempts and final round summaries are written to a separate JSONL file. The practice view randomizes questions, honors a backed-up assessment time limit, scores only questions with explicit correct options, and lets users review missed questions. Attempts do not affect official grades. When the proposed assessment question-backup endpoint is available, backups also store its normalized question text and options; correct-answer fields are discarded, so those questions are unscored. Only `multiple_choice` and `true_false` question types are currently accepted. Unsupported shapes and endpoint failures appear in the backup report without failing the course backup; the update preview warns and keeps a previously saved normalized question bank. The **Open mindmap** view reads backed-up nested or flat mindmap data offline as a pannable horizontal branch map, with search, zoom, and expand/collapse controls. Article videos can be checked and downloaded on demand. Downloads stream to a temporary vault file, are limited to 2 GB, and appear in the note only after size and MP4 checks succeed. Cancelled or invalid downloads are removed; partial files left by an app shutdown are moved to trash the next time StrataLMS starts. Completed videos remain embedded for offline playback even when the plugin is disabled. Streaming requires Obsidian 1.12.3 or newer. The question-bank endpoint still requires backend implementation and confirmation of actual question types and option shapes.
 
-### Test with the included sample vault
+### Proposed assessment backup contract
 
-This repository includes a small vault at `sample-vault/`. Start the watcher with:
-
-```bash
-npm run dev
-```
-
-The build copies `main.js`, `manifest.json`, and `styles.css` into the sample vault's plugin folder. Open `sample-vault/` as a vault in Obsidian, then enable **StrataLMS** under **Settings → Community plugins**.
-
-After changing source files, reload the plugin or restart the vault to load the new build.
-
-## Releasing new releases
-
-- Update your `manifest.json` with your new version number, such as `1.0.1`, and the minimum Obsidian version required for your latest release.
-- Update your `versions.json` file with `"new-plugin-version": "minimum-obsidian-version"` so older versions of Obsidian can download an older version of your plugin that's compatible.
-- Create new GitHub release using your new version number as the "Tag version". Use the exact version number, don't include a prefix `v`. See here for an example: https://github.com/obsidianmd/obsidian-sample-plugin/releases
-- Upload the files `manifest.json`, `main.js`, `styles.css` as binary attachments. Note: The manifest.json file must be in two places, first the root path of your repository and also in the release.
-- Publish the release.
-
-> You can simplify the version bump process by running `npm version patch`, `npm version minor` or `npm version major` after updating `minAppVersion` manually in `manifest.json`.
-> The command will bump version in `manifest.json` and `package.json`, and add the entry for the new version to `versions.json`
-
-## Adding your plugin to the community plugin list
-
-- Check the [plugin guidelines](https://docs.obsidian.md/Plugins/Releasing/Plugin+guidelines).
-- Publish an initial version.
-- Make sure you have a `README.md` file in the root of your repo.
-- Make a pull request at https://github.com/obsidianmd/obsidian-releases to add your plugin.
-
-## How to use
-
-- Clone this repo.
-- Make sure your NodeJS is at least v18 (`node --version`).
-- `npm i` to install dependencies.
-- `npm run dev` to start compilation in watch mode.
-
-## Manually installing the plugin
-
-- Copy over `main.js`, `styles.css`, `manifest.json` to your vault `VaultFolder/.obsidian/plugins/your-plugin-id/`.
-
-## Improve code quality with eslint
-
-- [ESLint](https://eslint.org/) is a tool that analyzes your code to quickly find problems. You can run ESLint against your plugin to find common bugs and ways to improve your code.
-- This project already has eslint preconfigured, you can invoke a check by running`npm run lint`
-- Together with a custom eslint [plugin](https://github.com/obsidianmd/eslint-plugin) for Obsidan specific code guidelines.
-- A GitHub action is preconfigured to automatically lint every commit on all branches.
-
-## Document your code with TSDoc
-
-- The sample code documents its classes, functions and settings with [TSDoc](https://tsdoc.org/) comments (`/** ... */`).
-- Your editor shows these comments when you hover over a name or pick it from autocomplete, the same way it shows the documentation in `obsidian.d.ts`.
-- You can document your own code the same way if you like. It is optional, and most helpful where a name alone does not explain what something does.
-
-## Funding URL
-
-You can include funding URLs where people who use your plugin can financially support it.
-
-The simple way is to set the `fundingUrl` field to your link in your `manifest.json` file:
+The plugin expects `GET /api/v1/desktop/courses/{course}/activities/{activity}/questions/backup` to return the following normalized fields inside the standard `data` envelope:
 
 ```json
 {
-	"fundingUrl": "https://buymeacoffee.com"
+  "data": {
+    "activity_id": "18842",
+    "question_count": 1,
+    "questions": [
+      {
+        "id": "812",
+        "type": "multiple_choice",
+        "text": "Who founded modern nursing?",
+        "points": 1,
+        "options": [
+          { "id": "a", "text": "Clara Barton" },
+          { "id": "b", "text": "Florence Nightingale" }
+        ]
+      }
+    ]
+  }
 }
 ```
 
-If you have multiple URLs, you can also do:
+Question and option IDs may be strings or integers and are stored as strings. The question count must match the array length; points must be non-negative; and only `multiple_choice` and `true_false` are supported. The server may include `correct_option_ids` only when its authorization policy permits it, but the plugin discards that field before saving. Questions from this endpoint are therefore unscored offline. The endpoint is proposed and is not present in the current backend; its actual question and option shapes still need confirmation.
 
-```json
-{
-	"fundingUrl": {
-		"Buy Me a Coffee": "https://buymeacoffee.com",
-		"GitHub Sponsor": "https://github.com/sponsors",
-		"Patreon": "https://www.patreon.com/"
-	}
-}
-```
+## Develop and test
 
-## API Documentation
-
-See https://docs.obsidian.md
-
-## Contributing to this sample plugin
-
-Only collaborators can open pull requests in this repository. To propose a change:
-
-1. Fork the repository and commit the change on a branch in your fork.
-2. [Open an issue](https://github.com/obsidianmd/obsidian-sample-plugin/issues/new) that explains the change and why it is needed, and links your branch or commit.
-3. A maintainer reviews the proposal and, if it is accepted, lands the change.
-
-If you created your plugin from this template, remove this section from your README.
+Run `npm install`, then `npm run build`, `npm run lint`, and `npm test`. For watch mode run `npm run dev`. The build copies the plugin files to the included sample vault. Open `sample-vault/` in Obsidian and enable **StrataLMS** under **Settings → Community plugins**.

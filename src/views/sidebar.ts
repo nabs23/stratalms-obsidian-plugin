@@ -1,98 +1,330 @@
-import { ItemView, Notice, WorkspaceLeaf } from 'obsidian';
+import { Component, ItemView, WorkspaceLeaf } from 'obsidian';
 import type StrataLMSPlugin from '../main';
+import { findOfflineCourses } from '../storage/offline';
+import { formatBackupProgress } from '../backup/progress';
 import { showError } from '../storage/vault';
+import type { BackupProgress } from '../types';
 
 export const STRATALMS_VIEW = 'stratalms-sidebar';
 
 export class StrataSidebarView extends ItemView {
 	private filter = '';
+	private controls?: Component;
+	private courseListControls?: Component;
+	private offlineListControls?: Component;
+	private backupProgressEl?: HTMLElement;
 
-	constructor(leaf: WorkspaceLeaf, private readonly plugin: StrataLMSPlugin) {
+	constructor(
+		leaf: WorkspaceLeaf,
+		private readonly plugin: StrataLMSPlugin,
+	) {
 		super(leaf);
 	}
 
-	getViewType(): string { return STRATALMS_VIEW; }
-	getDisplayText(): string { return 'Stratalms'; }
-	getIcon(): string { return 'graduation-cap'; }
-
-	async onOpen(): Promise<void> { this.render(); }
-	async onClose(): Promise<void> { this.contentEl.empty(); }
-
-	render(): void {
-		const root = this.contentEl;
-		root.empty();
-		root.addClass('stratalms-sidebar');
-		root.createEl('h2', { text: 'Stratalms' });
-		if (!this.plugin.client.hasToken) this.renderLogin(root);
-		else this.renderCourses(root);
+	getViewType(): string {
+		return STRATALMS_VIEW;
+	}
+	getDisplayText(): string {
+		return 'StrataLMS';
+	}
+	getIcon(): string {
+		return 'graduation-cap';
 	}
 
-	private renderLogin(root: HTMLElement): void {
-		root.createEl('p', { text: 'Connect to stratalms to browse and back up your courses.' });
-		const instance = root.createEl('input', { type: 'url', placeholder: 'https://lms.example.edu' });
-		instance.value = this.plugin.settings.instanceUrl;
-		const email = root.createEl('input', { type: 'email', placeholder: 'Email address' });
-		email.value = this.plugin.settings.email;
-		const password = root.createEl('input', { type: 'password', placeholder: 'Password' });
-		const remember = root.createEl('label');
-		const checkbox = remember.createEl('input', { type: 'checkbox' });
-		checkbox.checked = this.plugin.settings.rememberDevice;
-		remember.appendText(' Remember this device');
-		const button = root.createEl('button', { text: 'Connect to stratalms' });
-		button.addEventListener('click', () => { void (async () => {
-			button.disabled = true;
-			try {
-				await this.plugin.connect(instance.value, email.value, password.value, checkbox.checked);
-				password.value = '';
-				this.render();
-			} catch (error) {
-				password.value = '';
-				showError(error);
-				button.disabled = false;
-			}
-		})(); });
-		root.createEl('button', { text: 'Browse offline courses' }).addEventListener('click', () => {
-			new Notice('Offline course discovery will use local backup manifests.');
+	async onOpen(): Promise<void> {
+		this.render();
+	}
+	async onClose(): Promise<void> {
+		if (this.controls) this.removeChild(this.controls);
+		this.controls = undefined;
+		this.courseListControls = undefined;
+		this.offlineListControls = undefined;
+		this.backupProgressEl = undefined;
+		this.contentEl.empty();
+	}
+
+	updateBackupProgress(progress: BackupProgress): void {
+		this.backupProgressEl?.setText(formatBackupProgress(progress));
+	}
+
+	render(): void {
+		if (this.controls) this.removeChild(this.controls);
+		this.courseListControls = undefined;
+		this.offlineListControls = undefined;
+		const controls = this.addChild(new Component());
+		this.controls = controls;
+		const root = this.contentEl;
+		root.empty();
+		this.backupProgressEl = undefined;
+		root.addClass('stratalms-sidebar');
+		root.createEl('h2', { text: 'StrataLMS' });
+		if (!this.plugin.client.hasToken) this.renderLogin(root, controls);
+		else this.renderCourses(root, controls);
+		const browse = root.createEl('button', {
+			cls: 'stratalms-offline-toggle',
+			text: 'Browse offline courses',
+		});
+		const list = root.createDiv({ cls: 'stratalms-offline-list' });
+		controls.registerDomEvent(browse, 'click', () => {
+			browse.disabled = true;
+			void this.renderOfflineCourses(list, controls)
+				.catch(showError)
+				.finally(() => {
+					browse.disabled = false;
+				});
+		});
+		const settings = root.createEl('details', { cls: 'stratalms-sidebar-settings' });
+		settings.createEl('summary', { text: 'Settings' });
+		const readingViewButton = settings.createEl('button', {
+			text: this.plugin.settings.enforceReadingView ? 'Allow editing' : 'Enforce reading view',
+		});
+		controls.registerDomEvent(readingViewButton, 'click', () => {
+			readingViewButton.disabled = true;
+			const requested = !this.plugin.settings.enforceReadingView;
+			void this.plugin.setReadingViewEnforced(requested)
+				.then(() => readingViewButton.setText(requested ? 'Allow editing' : 'Enforce reading view'))
+				.catch(showError)
+				.finally(() => { readingViewButton.disabled = false; });
+		});
+		const toggleProperties = settings.createEl('button', {
+			text: this.plugin.settings.hideNoteProperties ? 'Show note metadata' : 'Hide note metadata',
+		});
+		controls.registerDomEvent(toggleProperties, 'click', () => {
+			toggleProperties.disabled = true;
+			void this.plugin.toggleNotePropertyVisibility()
+				.then(hidden => toggleProperties.setText(hidden ? 'Show note metadata' : 'Hide note metadata'))
+				.catch(showError)
+				.finally(() => { toggleProperties.disabled = false; });
+		});
+		const toggleInlineTitle = settings.createEl('button', {
+			text: this.plugin.settings.hideInlineTitle ? 'Show file titles' : 'Hide file titles',
+		});
+		controls.registerDomEvent(toggleInlineTitle, 'click', () => {
+			toggleInlineTitle.disabled = true;
+			const hidden = !this.plugin.settings.hideInlineTitle;
+			void this.plugin.setInlineTitleHidden(hidden)
+				.then(() => toggleInlineTitle.setText(hidden ? 'Show file titles' : 'Hide file titles'))
+				.catch(showError)
+				.finally(() => { toggleInlineTitle.disabled = false; });
 		});
 	}
 
-	private renderCourses(root: HTMLElement): void {
-		const header = root.createDiv({ cls: 'stratalms-sidebar-header' });
-		header.createEl('p', { text: this.plugin.currentUser?.name ?? this.plugin.settings.email });
-		const refresh = header.createEl('button', { text: 'Refresh' });
-		refresh.addEventListener('click', () => void this.refresh());
-		const logout = header.createEl('button', { text: 'Sign out' });
-		logout.addEventListener('click', () => void this.plugin.disconnect().then(() => this.render()));
-		const search = root.createEl('input', { type: 'search', placeholder: 'Search courses...' });
-		search.value = this.filter;
-		search.addEventListener('input', () => { this.filter = search.value; this.renderCourseList(root); });
-		root.createEl('h3', { text: 'My courses' });
-		this.renderCourseList(root);
+	private async renderOfflineCourses(
+		list: HTMLElement,
+		controls = this.controls,
+	): Promise<void> {
+		const courses = await findOfflineCourses(
+			this.app.vault,
+			this.plugin.settings.backupDirectory,
+		);
+		if (!controls || this.controls !== controls) return;
+		if (this.offlineListControls)
+			controls.removeChild(this.offlineListControls);
+		const offlineControls = controls.addChild(new Component());
+		this.offlineListControls = offlineControls;
+		list.empty();
+		list.createEl('h3', { text: 'Offline courses' });
+		if (!courses.length)
+			list.createEl('p', {
+				text: 'No course backups found in the configured backup directory.',
+			});
+		for (const course of courses) {
+			const row = list.createDiv({ cls: 'stratalms-course-card' });
+			const open = row.createEl('button', {
+				cls: 'stratalms-course-title',
+				text: course.title,
+			});
+			row.createEl('small', {
+				text: `Course ${course.courseId} · ${course.instance}`,
+			});
+			offlineControls?.registerDomEvent(
+				open,
+				'click',
+				() =>
+					void this.app.workspace
+						.getLeaf(false)
+						.openFile(course.index)
+						.catch(showError),
+			);
+		}
 	}
 
-	private renderCourseList(root: HTMLElement): void {
-		root.querySelectorAll('.stratalms-course-list').forEach((element) => element.remove());
+	private renderLogin(root: HTMLElement, controls: Component): void {
+		const form = root.createDiv({ cls: 'stratalms-login' });
+		form.createEl('p', {
+			text: 'Connect to StrataLMS to browse and back up your courses.',
+		});
+		const instance = form.createEl('input', {
+			type: 'url',
+			placeholder: 'https://lms.example.edu',
+		});
+		instance.value = this.plugin.settings.instanceUrl;
+		const email = form.createEl('input', {
+			type: 'email',
+			placeholder: 'Email address',
+		});
+		email.value = this.plugin.settings.email;
+		const password = form.createEl('input', {
+			type: 'password',
+			placeholder: 'Password',
+		});
+		const remember = form.createEl('label', {
+			cls: 'stratalms-remember-device',
+		});
+		const checkbox = remember.createEl('input', { type: 'checkbox' });
+		checkbox.checked = this.plugin.settings.rememberDevice;
+		remember.appendText(' Remember this device');
+		const button = form.createEl('button', {
+			text: 'Connect to StrataLMS',
+		});
+		controls.registerDomEvent(button, 'click', () => {
+			void (async () => {
+				button.disabled = true;
+				try {
+					await this.plugin.connect(
+						instance.value,
+						email.value,
+						password.value,
+						checkbox.checked,
+					);
+					password.value = '';
+					this.render();
+				} catch (error) {
+					password.value = '';
+					showError(error);
+					button.disabled = false;
+				}
+			})();
+		});
+	}
+
+	private renderCourses(root: HTMLElement, controls: Component): void {
+		const header = root.createDiv({ cls: 'stratalms-sidebar-header' });
+		header.createEl('p', {
+			cls: 'stratalms-account-name',
+			text: this.plugin.currentUser?.name ?? this.plugin.settings.email,
+		});
+		const actions = header.createDiv({ cls: 'stratalms-account-actions' });
+		const refresh = actions.createEl('button', { text: 'Refresh' });
+		controls.registerDomEvent(refresh, 'click', () => void this.refresh());
+		const logout = actions.createEl('button', { text: 'Sign out' });
+		controls.registerDomEvent(
+			logout,
+			'click',
+			() => void this.plugin.disconnect().catch(showError),
+		);
+		const search = root.createEl('input', {
+			cls: 'stratalms-course-search',
+			type: 'search',
+			placeholder: 'Search courses...',
+		});
+		search.value = this.filter;
+		controls.registerDomEvent(search, 'input', () => {
+			this.filter = search.value;
+			this.renderCourseList(root, controls);
+		});
+		root.createEl('h3', { text: 'My courses' });
+		this.renderCourseList(root, controls);
+	}
+
+	private renderCourseList(root: HTMLElement, controls: Component): void {
+		if (this.courseListControls)
+			controls.removeChild(this.courseListControls);
+		const listControls = controls.addChild(new Component());
+		this.courseListControls = listControls;
+		root.querySelectorAll('.stratalms-course-list').forEach((element) =>
+			element.remove(),
+		);
 		const list = root.createDiv({ cls: 'stratalms-course-list' });
-		const courses = this.plugin.courses.filter((course) => course.title.toLowerCase().includes(this.filter.toLowerCase()));
-		if (!courses.length) { list.createEl('p', { text: 'No courses found. Select Refresh to load courses.' }); return; }
+		if (this.plugin.courseLoadError)
+			list.createEl('p', {
+				text: `Could not refresh courses: ${this.plugin.courseLoadError}`,
+			});
+		if (!this.plugin.coursesLoaded && !this.plugin.courses.length) {
+			list.createEl('p', {
+				text: 'Select refresh to load courses. Saved backups remain available offline.',
+			});
+			return;
+		}
+		const courses = this.plugin.courses.filter((course) =>
+			course.title.toLowerCase().includes(this.filter.toLowerCase()),
+		);
+		if (!courses.length) {
+			list.createEl('p', {
+				text: this.filter
+					? 'No matching courses.'
+					: 'No courses are available for this account.',
+			});
+			return;
+		}
 		for (const course of courses) {
 			const card = list.createDiv({ cls: 'stratalms-course-card' });
-			card.createEl('strong', { text: course.title });
-			card.createEl('small', { text: `Course ${course.id}` });
-			const backup = card.createEl('button', { text: 'Back up course' });
-			backup.addEventListener('click', () => { void (async () => {
-				backup.disabled = true;
-				try { await this.plugin.backupCourse(course.id); } catch (error) { showError(error); } finally { backup.disabled = false; }
-			})(); });
-			const update = card.createEl('button', { text: 'Update course' });
-			update.addEventListener('click', () => { void (async () => {
-				update.disabled = true;
-				try { await this.plugin.updateCourse(course.id); } catch (error) { showError(error); } finally { update.disabled = false; }
-			})(); });
+			card.createEl('strong', {
+				cls: 'stratalms-course-title',
+				text: course.title,
+			});
+			if (this.plugin.activeBackupId === course.id) {
+				this.backupProgressEl = card.createEl('small', {
+					cls: 'stratalms-course-progress',
+					text: this.plugin.activeBackupProgress
+						? formatBackupProgress(this.plugin.activeBackupProgress)
+						: `Preparing ${this.plugin.activeOperationName}…`,
+				});
+				if (this.plugin.activeOperationCancellable) {
+					const cancel = card.createEl('button', {
+						cls: 'stratalms-course-cancel',
+						text: `Cancel ${this.plugin.activeOperationName}`,
+					});
+					listControls.registerDomEvent(cancel, 'click', () => {
+						cancel.disabled = true;
+						this.plugin.cancelActiveOperation();
+					});
+				}
+				continue;
+			}
+			const actions = card.createDiv({ cls: 'stratalms-course-actions' });
+			const backup = actions.createEl('button', {
+				cls: 'stratalms-course-action',
+				text: 'Back up course',
+			});
+			backup.disabled = this.plugin.activeBackupId !== undefined;
+			listControls.registerDomEvent(backup, 'click', () => {
+				void (async () => {
+					backup.disabled = true;
+					try {
+						await this.plugin.backupCourse(course.id);
+					} catch (error) {
+						showError(error);
+					} finally {
+						backup.disabled = false;
+					}
+				})();
+			});
+			const update = actions.createEl('button', {
+				cls: 'stratalms-course-action',
+				text: 'Check for updates',
+			});
+			update.disabled = this.plugin.activeBackupId !== undefined;
+			listControls.registerDomEvent(update, 'click', () => {
+				void (async () => {
+					update.disabled = true;
+					try {
+						await this.plugin.checkForUpdates(course.id);
+					} catch (error) {
+						showError(error);
+					} finally {
+						update.disabled = false;
+					}
+				})();
+			});
 		}
 	}
 
 	private async refresh(): Promise<void> {
-		try { await this.plugin.refreshCourses(); this.render(); } catch (error) { showError(error); }
+		try {
+			await this.plugin.refreshCourses();
+		} catch (error) {
+			showError(error);
+		}
 	}
 }

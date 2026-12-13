@@ -1,152 +1,499 @@
+
+import { activityImageUrls, cachedActivityImageRewrites, downloadActivityImages, embedDownloadedImages } from '../storage/assets';
 import { Notice } from 'obsidian';
 import type { StrataLMSSettings } from '../settings';
-import type { BackupManifest, BackupResult, JsonObject, StrataActivity, StrataCourse, StrataUnit } from '../types';
-import { StrataLMSClient } from '../api/client';
-import { instanceFolder, safeName, VaultStore } from '../storage/vault';
+import type { BackupManifest, BackupProgress, BackupResult, UpdatePreview } from '../types';
+import type { StrataLMSClient } from '../api/client';
+import { activityLink, resolveActivityPath } from './activity-path';
+import { hashText, mergeActivityHeader, mergeCourseHeader, mergeGeneratedNote } from './merge';
+import { activityMarkdown, addDownloadedVideoEmbed, courseMarkdown, unitMarkdown } from '../converters/notes';
+import { markdownLabel, remoteImageEmbedsAsLinks } from '../converters/markdown';
+import { textValue } from '../converters/activity';
+import { normalizeAssessmentQuestions } from '../api/assessment';
+import { downloadLimit } from './queue';
+import { instanceFolder, VaultStore } from '../storage/vault';
+import { safeName } from '../storage/paths';
+import { backupDirectory, isActivityNotePath } from '../storage/paths';
+import { redactSensitiveText, sanitizeAssessmentForStorage, sanitizeForStorage } from '../storage/privacy';
+
+type BackupClient = Pick<StrataLMSClient, 'course' | 'tree' | 'activity'>
+	& Partial<Pick<StrataLMSClient, 'assessmentQuestions' | 'activityMedia'>>;
 
 export class BackupManager {
-	constructor(
-		private readonly client: StrataLMSClient,
-		private readonly store: VaultStore,
-		private readonly settings: StrataLMSSettings,
-	) {}
+	constructor(private readonly client: BackupClient, private readonly store: VaultStore, private readonly settings: StrataLMSSettings) {}
 
-	async backupCourse(courseId: string): Promise<BackupResult> {
-		const course = await this.client.course(courseId);
-		const tree = await this.client.tree(courseId);
-		const root = `${this.settings.backupDirectory}/${instanceFolder(this.settings.instanceUrl)}/${safeName(course.title, `Course ${courseId}`)}`;
-		await this.store.ensureFolder(root);
-		await this.store.write(`${root}/Data/course.json`, JSON.stringify(course, null, 2));
+	async backupCourse(courseId: string, signal?: AbortSignal, onProgress?: (progress: BackupProgress) => void): Promise<BackupResult> {
+		return this.run(courseId, signal, undefined, onProgress);
+	}
+
+	async previewUpdate(courseId: string, signal?: AbortSignal): Promise<UpdatePreview> {
+		const preview: UpdatePreview = { coursePath: '', changes: [], warnings: [], unchanged: 0, resuming: false };
+		const result = await this.run(courseId, signal, preview);
+		preview.coursePath = result.coursePath;
+		return preview;
+	}
+
+	async removeActivityImages(rootPath: string, courseId: string, activityId: string): Promise<{ unlinked: number; trashed: number; retained: number }> {
+		const root = rootPath.replace(/\\/g, '/').replace(/\/+$/, '');
+		const expectedRoot = `${backupDirectory(this.settings.backupDirectory)}/${instanceFolder(this.settings.instanceUrl)}/`;
+		const courseFolder = root.startsWith(expectedRoot) ? root.slice(expectedRoot.length) : '';
+		if (!courseFolder || courseFolder.includes('/') || safeName(courseFolder, '') !== courseFolder
+			|| !/^[\w-]+$/.test(courseId) || !/^[\w-]+$/.test(activityId)) {
+			throw new Error('The activity is outside the configured StrataLMS backup.');
+		}
 		const manifestPath = `${root}/Data/manifest.json`;
-		const previousManifest = await this.readManifest(manifestPath);
-		const manifest: BackupManifest = {
-			schema_version: 1,
-			instance: this.settings.instanceUrl,
-			course_id: courseId,
-			last_backup: new Date().toISOString(),
-			activities: {},
+		const manifest = await this.readManifest(manifestPath);
+		if (!manifest || manifest.instance !== this.settings.instanceUrl || manifest.course_id !== courseId) {
+			throw new Error('The course manifest no longer matches this activity.');
+		}
+		const entry = manifest.activities[activityId];
+		if (!entry?.assets || !entry.generated_hash) throw new Error('No safely managed downloaded images were found for this activity.');
+		const normalizedAssets = await normalizeAssetKeys(entry.assets) ?? {};
+		const normalizedManifestAssets = new Map<string, Record<string, string> | undefined>();
+		for (const [id, snapshot] of Object.entries(manifest.activities)) {
+			normalizedManifestAssets.set(id, await normalizeAssetKeys(snapshot.assets));
+		}
+		const sourceText = await this.store.read(`${root}/Data/Activities/${activityId}.json`);
+		if (!sourceText) throw new Error('The preserved activity JSON is required to remove downloaded images safely.');
+		let source: unknown;
+		try { source = JSON.parse(sourceText); } catch { throw new Error('The activity JSON is invalid. Restore it before removing downloaded images.'); }
+		if (!isRecord(source) || String(source.id) !== activityId) throw new Error('The activity JSON does not match this activity.');
+		const pathToUrl = new Map<string, string>();
+		for (const raw of activityImageUrls(source)) {
+			let url: URL;
+			try { url = new URL(raw, manifest.instance); } catch { continue; }
+			if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) continue;
+			const key = await hashText(redactSensitiveText(url.href));
+			const path = normalizedAssets[key] ?? normalizedAssets[url.href];
+			if (path) pathToUrl.set(path, redactSensitiveText(url.href));
+		}
+		if (!pathToUrl.size) throw new Error('No downloaded image URLs match the activity JSON.');
+		const notePath = `${root}/${entry.path}`;
+		const originalNote = await this.store.read(notePath);
+		if (!originalNote || !originalNote.includes(`activity_id: "${activityId}"`)) {
+			throw new Error('The activity note no longer matches its course manifest.');
+		}
+		const start = '<!-- stratalms:content:start -->';
+		const end = '<!-- stratalms:content:end -->';
+		const from = originalNote.indexOf(start);
+		const to = originalNote.indexOf(end, from + start.length);
+		if (from < 0 || to < 0 || from !== originalNote.lastIndexOf(start) || to !== originalNote.lastIndexOf(end)) {
+			throw new Error('The activity note has ambiguous imported-content markers. Resolve the note before removing images.');
+		}
+		const regionEnd = to + end.length;
+		const region = originalNote.slice(from, regionEnd);
+		if (await hashText(region) !== entry.generated_hash) {
+			throw new Error('The imported content has local edits. Resolve the update conflict before removing images.');
+		}
+		const unlinkedPaths = new Set<string>();
+		const nextRegion = region.replace(/!\[\[(?:\.\.\/)?Assets\/([^|\]]+)(?:\|([^\]]*))?\]\]/g, (embed, name: string, alias?: string) => {
+			const path = `Assets/${name}`;
+			const url = pathToUrl.get(path);
+			if (!url) return embed;
+			unlinkedPaths.add(path);
+			const label = (alias || 'Image').replace(/[\r\n\]]/g, ' ').replace(/\[/g, '\\[').trim() || 'Image';
+			return `[${label}](<${url}>)`;
+		});
+		if (!unlinkedPaths.size) throw new Error('No local image embeds were found in the imported activity content.');
+		const nextNote = originalNote.slice(0, from) + nextRegion + originalNote.slice(regionEnd);
+		const nextHash = await hashText(nextRegion);
+		await this.store.process(notePath, current => {
+			if (current !== originalNote) throw new Error('The activity note changed during image removal. Try again.');
+			return nextNote;
+		});
+		const removedAssets = Object.entries(normalizedAssets).filter(([, path]) => unlinkedPaths.has(path));
+		try {
+			await this.store.process(manifestPath, current => {
+				const latest = JSON.parse(current) as BackupManifest;
+				const latestEntry = latest.activities?.[activityId];
+				if (latest.course_id !== courseId || latest.instance !== this.settings.instanceUrl || !latestEntry
+					|| latestEntry.generated_hash !== entry.generated_hash
+					|| JSON.stringify(latestEntry.assets) !== JSON.stringify(entry.assets)) {
+					throw new Error('The course manifest changed during image removal. Try again.');
+				}
+				for (const [id, snapshot] of Object.entries(manifest.activities)) {
+					const latestActivity = latest.activities?.[id];
+					if (!latestActivity || JSON.stringify(latestActivity.assets) !== JSON.stringify(snapshot.assets)) {
+						throw new Error('The course manifest changed during image removal. Try again.');
+					}
+					latestActivity.assets = normalizedManifestAssets.get(id);
+				}
+				const remaining = Object.fromEntries(Object.entries(latestEntry.assets ?? {}).filter(([, path]) => !unlinkedPaths.has(path)));
+				if (Object.keys(remaining).length) latestEntry.assets = remaining;
+				else { delete latestEntry.assets; delete latestEntry.assets_source_hash; }
+				latestEntry.generated_hash = nextHash;
+				return JSON.stringify(latest, null, 2);
+			});
+		} catch (error) {
+			await this.store.process(notePath, current => current === nextNote ? originalNote : current).catch(() => {});
+			throw error;
+		}
+		const filenames = new Set([...unlinkedPaths].map(path => path.slice('Assets/'.length)));
+		const references = new Set<string>();
+		const referencesAsset = (content: string, name: string) => {
+			const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+			const wikiLink = new RegExp(`!?\\[\\[(?:[^\\]]*\\/)?${escaped}(?:\\|[^\\]]*)?\\]\\]`);
+			const markdownLink = new RegExp(`\\]\\(<?[^):]*${escaped}(?:[?#][^)]*)?>?(?:\\s+["'][^"']*["'])?\\)`);
+			return wikiLink.test(content) || markdownLink.test(content);
 		};
-		let completed = 0;
-		let failed = 0;
-		let conflicts = 0;
-		const seenActivities = new Set<string>();
+		if (filenames.size) {
+			for (const name of filenames) if (referencesAsset(nextNote, name)) references.add(name);
+			for (const file of this.store.vault.getMarkdownFiles()) {
+				if (file.path === notePath) continue;
+				const content = await this.store.vault.cachedRead(file);
+				for (const name of filenames) if (referencesAsset(content, name)) references.add(name);
+			}
+		}
+		let trashed = 0;
+		for (const path of new Set(removedAssets.map(([, assetPath]) => assetPath))) {
+			const name = path.slice('Assets/'.length);
+			if (references.has(name)) continue;
+			if (await this.store.trash(`${root}/${path}`)) trashed++;
+		}
+		return { unlinked: unlinkedPaths.size, trashed, retained: references.size };
+	}
 
-		for (const [unitIndex, unit] of tree.units.entries()) {
-			const unitFolder = `${String(unitIndex + 1).padStart(2, '0')} - ${safeName(unit.title, `Unit ${unitIndex + 1}`)}`;
+	private async run(courseId: string, signal?: AbortSignal, preview?: UpdatePreview, onProgress?: (progress: BackupProgress) => void): Promise<BackupResult> {
+		const directory = backupDirectory(this.settings.backupDirectory);
+		const course = await this.client.course(courseId, signal);
+		const tree = await this.client.tree(courseId, signal);
+		const courseBase = `${directory}/${instanceFolder(this.settings.instanceUrl)}/${safeName(course.title, `Course ${courseId}`)}`;
+		let root = courseBase;
+		let manifestPath = `${root}/Data/manifest.json`;
+		let previous: BackupManifest | null = null;
+		let foundSafeRoot = false;
+		const courseSuffix = safeName(courseId, 'course');
+		for (let attempt = 0; attempt < 1000; attempt++) {
+			root = attempt === 0 ? courseBase : `${courseBase} (${courseSuffix}${attempt === 1 ? '' : `-${attempt}`})`;
+			manifestPath = `${root}/Data/manifest.json`;
+			previous = await this.readManifest(manifestPath);
+			if (previous?.course_id === courseId && previous.instance === this.settings.instanceUrl) { foundSafeRoot = true; break; }
+			const rootOccupied = this.store.hasEntry
+				? await this.store.hasEntry(root)
+				: !!(await this.store.read(`${root}/Course.md`)) || !!(await this.store.read(`${root}/Data/course.json`));
+			if (!previous && !rootOccupied) { foundSafeRoot = true; break; }
+			previous = null;
+		}
+		if (!foundSafeRoot) {
+			throw new Error('Could not find a safe folder for this course backup. Rename the conflicting folder and try again.');
+		}
+		if (previous) {
+			for (const entry of Object.values(previous.activities)) entry.assets = await normalizeAssetKeys(entry.assets);
+		}
+		const treeHash = await hashText(JSON.stringify([tree, this.settings.preserveActivityJson]));
+		const resumableRun = !preview && previous?.pending_run?.tree_hash === treeHash ? previous.pending_run : undefined;
+		const run = resumableRun ?? { id: crypto.randomUUID(), tree_hash: treeHash };
+		if (preview) preview.resuming = !!previous?.pending_run;
+		const manifest: BackupManifest = {
+			schema_version: 1, instance: this.settings.instanceUrl, course_id: courseId,
+			last_backup: new Date().toISOString(), activities: { ...previous?.activities },
+			indexes: { ...previous?.indexes }, pending_run: run,
+		};
+		const checkpoint = async () => { if (!preview) await this.store.write(manifestPath, JSON.stringify(manifest, null, 2)); };
+		if (!preview) {
+			await this.store.write(`${root}/Data/course.json`, JSON.stringify(sanitizeForStorage(course), null, 2));
+			await this.store.ensureFolder(`${root}/Personal Notes`);
+			await this.store.ensureFolder(`${root}/Assets`);
+		}
+		await checkpoint();
+		const completed: string[] = [];
+		const failed: { id: string; error: string }[] = [];
+		const assessmentFailures: { activity_id: string; error: string }[] = [];
+		const skipped: string[] = [];
+		const totalActivities = tree.units.reduce((total, unit) => total + unit.activities.length, 0);
+		let processedActivities = 0;
+		const reportProgress = () => {
+			try {
+				onProgress?.({ courseTitle: course.title, processed: processedActivities, total: totalActivities, failed: failed.length });
+			} catch { /* Progress display failures must not interrupt a backup. */ }
+		};
+		if (onProgress) reportProgress();
+		const assetFailures: { activity_id: string; url: string; error: string }[] = [];
+		let conflicts = 0;
+		const owners = new Map(Object.entries(manifest.activities).map(([id, item]) => [item.path.toLowerCase(), id]));
+		const writeGenerated = async (path: string, generated: string) => {
+			const old = await this.store.read(`${root}/${path}`);
+			const merged = await mergeGeneratedNote(old, generated, previous?.indexes?.[path]);
+			const note = await mergeCourseHeader(merged.content, generated, previous?.indexes?.[path]?.header_hash);
+			if (merged.conflict) {
+				conflicts++;
+				if (preview) preview.changes.push({ action: 'Conflict', path });
+				else await this.store.write(`${root}/Data/Conflicts/${Date.now()}/${path}`, generated);
+			}
+			if (note.content !== old) {
+				if (preview) preview.changes.push({ action: old === null ? 'Create' : 'Update', path });
+				else await this.store.write(`${root}/${path}`, note.content);
+			}
+			if (!preview) manifest.indexes![path] = { generated_hash: merged.generatedHash, header_hash: note.headerHash };
+		};
+		for (const [ui, unit] of tree.units.entries()) {
+			if (signal?.aborted) throw new Error('Backup cancelled.');
+			const unitFolder = `${String(ui + 1).padStart(2, '0')} - ${safeName(unit.title, 'Unit')}`;
 			const unitRoot = `${root}/${unitFolder}`;
-			await this.store.ensureFolder(unitRoot);
-			const activityLinks: string[] = [];
-			for (const [activityIndex, activity] of unit.activities.sort((a, b) => a.order - b.order).entries()) {
-				seenActivities.add(activity.id);
-				const activityName = `${String(activityIndex + 1).padStart(2, '0')} - ${safeName(activity.title, `Activity ${activity.id}`)}`;
-				const relativePath = `${unitFolder}/${activityName}.md`;
-				try {
-					const data = await this.client.activity(courseId, activity.id);
-					if (this.settings.preserveActivityJson) await this.store.write(`${root}/Data/Activities/${activity.id}.json`, JSON.stringify(data, null, 2));
-					const generated = activityMarkdown(this.settings.instanceUrl, course, unit, activity, data);
-					const activityPath = `${root}/${relativePath}`;
-					const existing = await this.store.read(activityPath);
-					const previous = previousManifest?.activities[activity.id];
-					const merged = await mergeActivity(existing, generated, previous?.local_hash, async (localCopy) => {
-						conflicts++;
-						const conflictPath = `${root}/Data/Conflicts/${activity.id}-${Date.now()}.md`;
-						await this.store.write(conflictPath, `# Conflict for ${activity.title}\n\n## Local copy\n\n${localCopy}\n\n## New StrataLMS copy\n\n${generated}`);
+			if (!preview) await this.store.ensureFolder(unitRoot);
+			const links: string[] = [];
+			const sorted = unit.activities.slice().sort((a, b) => a.order - b.order);
+			const limit = this.settings.concurrentDownloads === undefined ? 1 : downloadLimit(this.settings.concurrentDownloads);
+			let fetched = new Map<string, PromiseSettledResult<Record<string, unknown>>>();
+			for (const [ai, activity] of sorted.entries()) {
+				if (limit > 1 && ai % limit === 0) {
+					fetched = new Map();
+					const batch: typeof sorted = [];
+					for (const item of sorted.slice(ai, ai + limit)) {
+						const saved = previous?.activities[item.id];
+						const noteExists = saved?.path ? await this.store.exists(`${root}/${saved.path}`) : false;
+						const jsonExists = !this.settings.preserveActivityJson
+							|| await this.store.exists(`${root}/Data/Activities/${item.id}.json`);
+						if (!(saved?.run_id === run.id && saved.status === 'complete' && noteExists && jsonExists)) batch.push(item);
+					}
+					const results = await Promise.allSettled(batch.map(item => this.client.activity(courseId, item.id, signal)));
+					batch.forEach((item, offset) => {
+						const response = results[offset];
+						if (response) fetched.set(item.id, response);
 					});
-					await this.store.write(activityPath, merged);
-					manifest.activities[activity.id] = {
-						path: relativePath,
-						status: 'complete',
-						source_hash: await hashText(JSON.stringify(data)),
-						local_hash: await hashText(merged),
-						video_downloaded: previous?.video_downloaded ?? false,
+					if (signal?.aborted) {
+						for (const [offset, item] of batch.entries()) {
+							const response = results[offset];
+							if (response?.status === 'fulfilled') fetched.set(item.id, response);
+						}
+					}
+				}
+				if (signal?.aborted) { await checkpoint(); throw new Error('Backup cancelled. Back up the course again to resume.'); }
+				const id = activity.id;
+				const old = previous?.activities[id];
+				const preferred = `${unitFolder}/${String(ai + 1).padStart(2, '0')} - ${safeName(activity.title, 'Activity')}.md`;
+				const path = await resolveActivityPath(this.store, root, preferred, id, old?.path, owners);
+				owners.set(path.toLowerCase(), id);
+				const link = activityLink(root, path, activity.title);
+				links.push(link);
+				try {
+					if (old?.run_id === run.id && old.status === 'complete' && old.path === path && await this.store.exists(`${root}/${path}`) && (!this.settings.preserveActivityJson || await this.store.exists(`${root}/Data/Activities/${id}.json`))) {
+						skipped.push(id);
+						processedActivities++;
+						reportProgress();
+						continue;
+					}
+					let data: Record<string, unknown>;
+					if (limit > 1) {
+						const response = fetched.get(id);
+						if (!response) throw new Error('Activity response was unavailable.');
+						if (response.status === 'rejected') throw response.reason;
+						data = response.value;
+					} else data = await this.client.activity(courseId, id, signal);
+					if (this.settings.autoDownloadImages && this.client.activityMedia && hasSlideImageUrls(data)) {
+						try {
+							data = mergeResolvedSlideImages(data, await this.client.activityMedia(courseId, id, signal));
+						} catch {
+							if (signal?.aborted) throw new Error('Backup cancelled. Back up the course again to resume.');
+							/* Keep raw media URLs; the asset downloader will report any inaccessible images. */
+						}
+					}
+					const activityType = (activity.type ?? textValue(data, 'type', 'activity_type') ?? '').toUpperCase();
+					if (activityType === 'ASSESSMENT') {
+						data = sanitizeAssessmentForStorage(data) as Record<string, unknown>;
+						delete data.assessment_question_bank;
+						try {
+							if (!this.client.assessmentQuestions) throw new Error('Question backup endpoint is unavailable.');
+							const bank = await this.client.assessmentQuestions(courseId, id, signal);
+							data = { ...data, assessment_question_bank: normalizeAssessmentQuestions(bank.questions) };
+						} catch (error) {
+							if (signal?.aborted) throw new Error('Backup cancelled. Back up the course again to resume.');
+							const message = error instanceof Error ? error.message : 'Question bank unavailable.';
+							assessmentFailures.push({ activity_id: id, error: message });
+							if (preview) preview.warnings.push(`Assessment ${id}: ${message}`);
+							if (this.settings.preserveActivityJson) {
+								const saved = await this.readSavedAssessmentQuestions(root, id);
+								if (saved.length) data = { ...data, assessment_question_bank: saved };
+							}
+						}
+					}
+					const safeData = sanitizeForStorage(data) as Record<string, unknown>;
+					const sourceHash = await hashText(JSON.stringify(safeData));
+					if (this.settings.preserveActivityJson) {
+						const jsonPath = `${root}/Data/Activities/${id}.json`;
+						const json = JSON.stringify(safeData, null, 2);
+						if (await this.store.read(jsonPath) !== json) {
+							if (preview) preview.changes.push({ action: old ? 'Update' : 'Create', path: `Data/Activities/${id}.json` });
+							else await this.store.write(jsonPath, json);
+						}
+					}
+					const videoPath = `${root}/Assets/Videos/${id}.mp4`;
+					const videoFileExists = !!this.store.exists && await this.store.exists(videoPath);
+					const oldVideoSourceHash = old?.video_source_hash ?? (old?.video_downloaded ? old.source_hash : undefined);
+					const staleVideo = videoFileExists && !!old?.video_downloaded && !!oldVideoSourceHash && oldVideoSourceHash !== sourceHash;
+					const videoDownloaded = videoFileExists && !staleVideo && !!old?.video_downloaded;
+					let generated = activityMarkdown(this.settings.instanceUrl, root, unitRoot, course, unit, activity, safeData, this.settings.preserveActivityJson, videoDownloaded);
+					if (videoDownloaded) {
+						generated = addDownloadedVideoEmbed(generated, id);
+					}
+					let assets = old?.assets;
+					let assetsSourceHash = old?.assets_source_hash;
+					if (preview && old?.assets_source_hash === sourceHash && old.assets) {
+						const cachedImages = await cachedActivityImageRewrites(data, this.settings.instanceUrl, root, this.store, old.assets);
+						generated = embedDownloadedImages(generated, cachedImages, path);
+					}
+					if (!preview && this.settings.autoDownloadImages) {
+						try {
+							const cachedAssets = old?.assets_source_hash === sourceHash ? old.assets : undefined;
+							const images = await downloadActivityImages(data, this.settings.instanceUrl, root, this.store.vault, this.store, (url, error) => assetFailures.push({ activity_id: id, url, error }), cachedAssets, old?.assets);
+							generated = embedDownloadedImages(generated, images.rewrites, path);
+							assets = images.assets;
+							assetsSourceHash = images.fallbackUsed ? old?.assets_source_hash : sourceHash;
+						} catch { /* Keep image URLs in the readable note if a download fails. */ }
+					}
+					generated = remoteImageEmbedsAsLinks(generated, this.settings.instanceUrl);
+					const oldPath = old ? `${root}/${old.path}` : `${root}/${path}`;
+					const existing = await this.store.read(old && old.path !== path ? oldPath : `${root}/${path}`);
+					if (old && old.path !== path) {
+						if (preview) preview.changes.push({ action: 'Move', path: old.path, detail: path });
+						else await this.store.move(oldPath, `${root}/${path}`);
+					}
+					const merged = await mergeGeneratedNote(existing, generated, old, sourceHash);
+					if (preview && staleVideo) preview.warnings.push(merged.conflict
+						? `Activity ${id}: the cached video is outdated; a local note conflict prevents automatic replacement.`
+						: `Activity ${id}: downloaded video is outdated and will be archived.`);
+					if (merged.conflict) {
+						conflicts++;
+						if (preview) preview.changes.push({ action: 'Conflict', path });
+						else await this.store.write(`${root}/Data/Conflicts/${id}-${Date.now()}.md`, `# Conflict for ${markdownLabel(activity.title)}\n\n## Local copy\n\n${existing}\n\n## New copy\n\n${generated}`);
+					}
+					const note = await mergeActivityHeader(merged.content, generated, old?.header_hash);
+					if (preview) { if (existing !== note.content) preview.changes.push({ action: existing ? 'Update' : 'Create', path }); }
+					let staleVideoArchivePath: string | undefined;
+					if (!preview && staleVideo && !merged.conflict) {
+						staleVideoArchivePath = `${root}/Assets/Videos/Archive/${id}-${Date.now()}.mp4`;
+						await this.store.move(videoPath, staleVideoArchivePath);
+						if (this.store.exists && !await this.store.exists(staleVideoArchivePath)) {
+							throw new Error('Could not archive the outdated video. The existing note and video were preserved.');
+						}
+					}
+					try {
+						if (!preview && existing !== note.content) await this.store.write(`${root}/${path}`, note.content);
+					} catch (error) {
+						if (staleVideoArchivePath) await this.store.move(staleVideoArchivePath, videoPath).catch(() => {});
+						throw error;
+					}
+					const keepConflictedVideo = staleVideo && merged.conflict;
+					manifest.activities[id] = {
+						path, status: 'complete', run_id: run.id, source_hash: sourceHash,
+						generated_hash: merged.generatedHash, header_hash: note.headerHash, assets,
+						assets_source_hash: assetsSourceHash,
+						video_downloaded: videoDownloaded || !!keepConflictedVideo,
+						video_source_hash: videoDownloaded ? (oldVideoSourceHash ?? sourceHash) : keepConflictedVideo ? oldVideoSourceHash : undefined,
 					};
-					completed++;
-					activityLinks.push(`- [[${activityName}|${activity.title}]]`);
+					if (!preview && existing === note.content && old?.source_hash === sourceHash) skipped.push(id);
+					else completed.push(id);
+					await checkpoint();
+					processedActivities++;
+					reportProgress();
 				} catch (error) {
-					failed++;
-					manifest.activities[activity.id] = { path: relativePath, status: 'failed', error: error instanceof Error ? error.message : 'Unknown error' };
-					activityLinks.push(`- ${activity.title} _(backup failed)_`);
+					if (signal?.aborted) {
+						await checkpoint();
+						throw new Error('Backup cancelled. Back up the course again to resume.');
+					}
+					const message = error instanceof Error ? error.message : 'Unknown error';
+					failed.push({ id, error: message });
+					if (preview && old?.path !== path) {
+						preview.changes = preview.changes.filter(change => !(change.action === 'Move' && change.path === old?.path && change.detail === path));
+					}
+					if (preview) preview.changes.push({ action: 'Failed', path, detail: message });
+					const previousPath = old?.path && await this.store.read(`${root}/${old.path}`) !== null ? old.path : path;
+					if (links.length) links[links.length - 1] = activityLink(root, previousPath, activity.title);
+					manifest.activities[id] = { ...old, path: previousPath, status: 'failed', error: message };
+					processedActivities++;
+					reportProgress();
 				}
 			}
-			await this.store.write(`${unitRoot}/Unit.md`, unitMarkdown(course, unit, activityLinks));
+			await writeGenerated(`${unitFolder}/Unit.md`, unitMarkdown(root, course, unit, links, this.settings.instanceUrl));
 		}
-
-		if (previousManifest) {
-			for (const [activityId, previous] of Object.entries(previousManifest.activities ?? {})) {
-				if (seenActivities.has(activityId) || previous.status !== 'complete') continue;
-				await this.store.move(
-					`${root}/${previous.path}`,
-					`${root}/Archive/${new Date().toISOString().replace(/[:.]/g, '-')}/${previous.path}`,
-				);
-			}
+		const current = new Set(tree.units.flatMap(unit => unit.activities.map(item => item.id)));
+		for (const [id, old] of Object.entries(previous?.activities ?? {})) {
+			if (current.has(id)) continue;
+			if (this.settings.archiveRemovedActivities) {
+				if (preview) preview.changes.push({ action: 'Archive', path: old.path });
+				else await this.store.move(`${root}/${old.path}`, `${root}/Archive/${Date.now()}/${old.path}`);
+				delete manifest.activities[id];
+			} else if (preview) preview.changes.push({ action: 'Retain', path: old.path });
 		}
-
-		const courseLinks = tree.units.map((unit, index) => `- [[${String(index + 1).padStart(2, '0')} - ${safeName(unit.title, `Unit ${index + 1}`)}/Unit|${unit.title}]]`);
-		await this.store.write(`${root}/Course.md`, courseMarkdown(course, courseLinks, manifest.last_backup));
-		await this.store.write(manifestPath, JSON.stringify(manifest, null, 2));
-		new Notice(`Backed up ${course.title}: ${completed} activities${failed ? `, ${failed} failed` : ''}${conflicts ? `, ${conflicts} conflict${conflicts === 1 ? '' : 's'}` : ''}.`);
-		return { completed, failed, coursePath: root, conflicts };
+		const courseLinks = tree.units.map((unit, i) => `- [[${root}/${String(i + 1).padStart(2, '0')} - ${safeName(unit.title, 'Unit')}/Unit|${markdownLabel(unit.title)}]]`);
+		await writeGenerated('Course.md', courseMarkdown(course, courseLinks, manifest.last_backup, this.settings.instanceUrl));
+		if (preview) { preview.unchanged = skipped.length; return { completed: completed.length, failed: failed.length, coursePath: root, conflicts }; }
+		delete manifest.pending_run;
+		await checkpoint();
+		await this.store.write(`${root}/Data/backup-report.json`, JSON.stringify({ course_id: courseId, completed, skipped, failed, asset_failures: assetFailures, assessment_failures: assessmentFailures, conflicts }, null, 2));
+		new Notice(`Backed up ${course.title}: ${completed.length} activities, ${failed.length} failed.`);
+		return { completed: completed.length, failed: failed.length, coursePath: root, conflicts };
 	}
 
 	private async readManifest(path: string): Promise<BackupManifest | null> {
-		const content = await this.store.read(path);
-		if (!content) return null;
-		try { return JSON.parse(content) as BackupManifest; } catch { return null; }
+		const value = await this.store.read(path);
+		if (!value) return null;
+		try {
+			const result = JSON.parse(value) as BackupManifest;
+			if (result.schema_version === 1 && result.activities && Object.values(result.activities).every(item =>
+				isActivityNotePath(item.path) && (!item.assets || Object.entries(item.assets).every(([key, path]) =>
+					(/^(?:sha256:)?[a-f0-9]{64}$/i.test(key) || isLegacyAssetUrl(key))
+					&& /^Assets\/[\w.-]+\.(?:png|jpg|gif|webp)$/.test(path))))) return result;
+		} catch { /* malformed data */ }
+		throw new Error('Cannot read the course manifest. Restore Data/manifest.json and try again.');
+	}
+
+	private async readSavedAssessmentQuestions(root: string, activityId: string) {
+		const value = await this.store.read(`${root}/Data/Activities/${activityId}.json`);
+		if (!value) return [];
+		try {
+			const source: unknown = JSON.parse(value);
+			if (!source || typeof source !== 'object' || Array.isArray(source)) return [];
+			const record = source as Record<string, unknown>;
+			if (String(record.id) !== activityId || !Array.isArray(record.assessment_question_bank)) return [];
+			return normalizeAssessmentQuestions(record.assessment_question_bank);
+		} catch { return []; }
 	}
 }
 
-async function mergeActivity(existing: string | null, generated: string, previousHash: string | undefined, onConflict: (localCopy: string) => Promise<void>): Promise<string> {
-	if (!existing) return generated;
-	const currentHash = await hashText(existing);
-	const localChanged = !!previousHash && currentHash !== previousHash;
-	const start = '<!-- stratalms:content:start -->';
-	const end = '<!-- stratalms:content:end -->';
-	const generatedStart = generated.indexOf(start);
-	const generatedEnd = generated.indexOf(end);
-	const existingStart = existing.indexOf(start);
-	const existingEnd = existing.indexOf(end);
-	if (generatedStart < 0 || generatedEnd < 0 || existingStart < 0 || existingEnd < existingStart) return generated;
-	if (localChanged) await onConflict(existing);
-	const managed = generated.slice(generatedStart, generatedEnd + end.length);
-	return `${existing.slice(0, existingStart)}${managed}${existing.slice(existingEnd + end.length)}`;
+function hasSlideImageUrls(data: Record<string, unknown>): boolean {
+	return Array.isArray(data.slides) && data.slides.some((slide: unknown) => isRecord(slide)
+		&& typeof slide.image_url === 'string' && !!slide.image_url);
 }
 
-async function hashText(value: string): Promise<string> {
-	const bytes = new TextEncoder().encode(value);
-	const digest = await crypto.subtle.digest('SHA-256', bytes);
-	return `sha256:${Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
-}
-
-function courseMarkdown(course: StrataCourse, links: string[], backupDate: string): string {
-	return `---\nstratalms: true\ncourse_id: "${course.id}"\nlast_backup: ${backupDate}\n---\n\n# ${course.title}\n\n${textValue(course, 'description') ?? ''}\n\n## Course contents\n\n${links.join('\n')}\n`;
-}
-
-function unitMarkdown(course: StrataCourse, unit: StrataUnit, links: string[]): string {
-	return `---\nstratalms: true\ncourse_id: "${course.id}"\nunit_id: "${unit.id}"\n---\n\n# ${unit.title}\n\n[[../Course|Back to course]]\n\n## Activities\n\n${links.join('\n')}\n`;
-}
-
-function activityMarkdown(instance: string, course: StrataCourse, unit: StrataUnit, activity: StrataActivity, data: JsonObject): string {
-	const rawBody = textValue(data, 'content', 'body', 'description', 'text', 'html') ?? 'No activity content was provided by StrataLMS.';
-	const body = htmlToMarkdown(rawBody);
-	return `---\nstratalms: true\ninstance: "${instance}"\ncourse_id: "${course.id}"\nunit_id: "${unit.id}"\nactivity_id: "${activity.id}"\nactivity_type: ${activity.type ?? 'UNKNOWN'}\norder: ${activity.order}\nlast_backup: ${new Date().toISOString()}\ntags:\n  - stratalms\n---\n\n# ${activity.title}\n\n[[Unit|${unit.title}]] / [[../Course|${course.title}]]\n\n<!-- stratalms:content:start -->\n\n${body}\n\n<!-- stratalms:content:end -->\n\n## My notes\n\n<!-- Add personal annotations below this line. -->\n`;
-}
-
-function htmlToMarkdown(value: string): string {
-	if (!/<[a-z][\s\S]*>/i.test(value)) return value;
-	const document = new DOMParser().parseFromString(value, 'text/html');
-	for (const image of Array.from(document.querySelectorAll('img'))) {
-		image.replaceWith(document.createTextNode(`![${image.alt || 'Image'}](${image.getAttribute('src') ?? ''})`));
+function mergeResolvedSlideImages(backup: Record<string, unknown>, media: Record<string, unknown>): Record<string, unknown> {
+	if (!Array.isArray(backup.slides) || !Array.isArray(media.slides)) return backup;
+	const resolvedById = new Map<string, string>();
+	for (const slide of media.slides as unknown[]) {
+		if (isRecord(slide) && (typeof slide.id === 'string' || typeof slide.id === 'number')
+			&& typeof slide.image_url === 'string') resolvedById.set(String(slide.id), slide.image_url);
 	}
-	for (const heading of Array.from(document.querySelectorAll('h1, h2, h3, h4, h5, h6'))) {
-		const level = Number(heading.tagName.substring(1));
-		heading.replaceWith(document.createTextNode(`${'#'.repeat(level)} ${heading.textContent?.trim() ?? ''}`));
-	}
-	for (const item of Array.from(document.querySelectorAll('li'))) item.replaceWith(document.createTextNode(`- ${item.textContent?.trim() ?? ''}`));
-	for (const paragraph of Array.from(document.querySelectorAll('p, div, br'))) paragraph.replaceWith(document.createTextNode(`${paragraph.textContent?.trim() ?? ''}\n\n`));
-	return document.body.textContent?.replace(/\n{3,}/g, '\n\n').trim() ?? value;
+	if (!resolvedById.size) return backup;
+	return {
+		...backup,
+		slides: (backup.slides as unknown[]).map((slide: unknown) => {
+			if (!isRecord(slide)) return slide;
+			const id = typeof slide.id === 'string' || typeof slide.id === 'number' ? String(slide.id) : '';
+			const resolved = resolvedById.get(id);
+			return resolved ? { ...slide, image_url: resolved } : slide;
+		}),
+	};
 }
 
-function textValue(value: JsonObject, ...keys: string[]): string | undefined {
-	for (const key of keys) if (typeof value[key] === 'string' && value[key]) return value[key];
-	return undefined;
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isLegacyAssetUrl(value: string): boolean {
+	try {
+		const url = new URL(value);
+		return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password;
+	} catch { return false; }
+}
+
+async function normalizeAssetKeys(assets?: Record<string, string>): Promise<Record<string, string> | undefined> {
+	if (!assets) return undefined;
+	const normalized: Record<string, string> = {};
+	for (const [key, path] of Object.entries(assets)) if (!isLegacyAssetUrl(key)) normalized[key] = path;
+	for (const [key, path] of Object.entries(assets)) {
+		if (!isLegacyAssetUrl(key)) continue;
+		const normalizedKey = await hashText(redactSensitiveText(key));
+		if (!(normalizedKey in normalized)) normalized[normalizedKey] = path;
+	}
+	return normalized;
 }

@@ -23,5 +23,8 @@ sample-vault/.obsidian/plugins/stratalms/main.js
 sample-vault/.obsidian/plugins/stratalms/manifest.json
 sample-vault/.obsidian/plugins/stratalms/styles.css
 
+# Imported course backups are local vault data, not repository fixtures.
+sample-vault/StrataLMS/
+
 # Exclude macOS Finder (System Explorer) View States
 .DS_Store

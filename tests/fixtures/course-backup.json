@@ -1,0 +1,19 @@
+{
+  "course": { "id": "42", "title": "Field methods", "description": "<p>Prepare a field notebook.</p>" },
+  "tree": { "units": [{ "id": "4", "title": "Observation", "order": 1, "description": "Collect observations in sequence.", "activities": [
+    { "id": "10", "title": "Read: observation", "order": 1, "type": "ARTICLE" },
+    { "id": "11", "title": "Field journal", "order": 2, "type": "ASSIGNMENT" },
+    { "id": "12", "title": "Knowledge check", "order": 3, "type": "ASSESSMENT" },
+    { "id": "13", "title": "Demonstration", "order": 4, "type": "VIDEO" },
+    { "id": "14", "title": "Worksheet", "order": 5, "type": "FILE" },
+    { "id": "15", "title": "Field guide", "order": 6, "type": "EXTERNAL_LINK" }
+  ] }] },
+  "activities": {
+    "10": { "id": "10", "description": "Start with a question.", "content": "<p>Record the <strong>time</strong>.</p>", "ai_summary": "A timestamp provides context.", "keywords": ["Timestamp"], "suggested_learning_prompts": ["What did you observe?"], "ai_flashcards": [{"question": "What provides context?", "answer": "A timestamp."}], "mindmap": {"name": "Observation", "children": [{"name": "Time"}]}, "slides": [{"order": 2, "title": "Recap", "summary_points": ["Review the record."]}, {"order": 1, "title": "Begin", "subtitle": "Choose a subject."}], "html_slides": [{"order": 1, "title": "Worked example", "html": "<p>Observe a sample.</p>"}] },
+    "11": { "id": "11", "description": "Submit your field journal.", "assignment_deadline": "2027-01-30" },
+    "12": { "id": "12", "description": "Review the unit.", "assessment_questions_to_ask": 5, "assessment_time_limit_in_minutes": 20, "assessment_allowed_attempts": 2 },
+    "13": { "id": "13", "url": "https://media.example/demo.mp4" },
+    "14": { "id": "14", "url": "/attachments/worksheet.pdf" },
+    "15": { "id": "15", "url": "https://guide.example/field" }
+  }
+}

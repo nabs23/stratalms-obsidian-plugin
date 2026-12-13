@@ -26,6 +26,9 @@ jobs:
                   npm ci
                   npm run build
 
+            - name: Validate release metadata and artifacts
+              run: node scripts/validate-release.mjs
+
             - name: Check for optional styles
               id: styles
               run: |

@@ -11,10 +11,14 @@
             "id": "403e8a6efcf72b37",
             "type": "leaf",
             "state": {
-              "type": "empty",
-              "state": {},
+              "type": "markdown",
+              "state": {
+                "file": "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/04 - Preference Share Dividends and Special Equity Changes/01 - Preference Share Dividend Allocations.md",
+                "mode": "preview",
+                "source": false
+              },
               "icon": "lucide-file",
-              "title": "New tab"
+              "title": "01 - Preference Share Dividend Allocations"
             }
           }
         ]
@@ -37,7 +41,9 @@
               "type": "file-explorer",
               "state": {
                 "sortOrder": "alphabetical",
-                "autoReveal": false
+                "autoReveal": false,
+                "showSearch": false,
+                "searchQuery": ""
               },
               "icon": "lucide-folder-closed",
               "title": "Files"
@@ -90,6 +96,7 @@
             "state": {
               "type": "backlink",
               "state": {
+                "file": "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/Course.md",
                 "collapseAll": false,
                 "extraContext": false,
                 "sortOrder": "alphabetical",
@@ -157,12 +164,23 @@
               "icon": "lucide-list",
               "title": "Outline"
             }
+          },
+          {
+            "id": "156883ef789a4b74",
+            "type": "leaf",
+            "state": {
+              "type": "stratalms-sidebar",
+              "state": {},
+              "icon": "graduation-cap",
+              "title": "StrataLMS"
+            }
           }
-        ]
+        ],
+        "currentTab": 5
       }
     ],
     "direction": "horizontal",
-    "width": 300
+    "width": 357.5
   },
   "left-ribbon": {
     "hiddenItems": {
@@ -173,9 +191,46 @@
       "templates:Insert template": false,
       "command-palette:Open command palette": false,
       "bases:Create new base": false,
-      "sample-plugin:Sample": false
+      "stratalms:Open StrataLMS": false
     }
   },
   "active": "403e8a6efcf72b37",
-  "lastOpenFiles": []
+  "lastOpenFiles": [
+    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/04 - Preference Share Dividends and Special Equity Changes/04 - Advanced Dividend and Equity Topics Assessment.md",
+    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/04 - Preference Share Dividends and Special Equity Changes/03 - Share Splits and Reverse Splits.md",
+    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/03 - Principles of Accounting for Dividends/02 - Accounting for Cash Dividends.md",
+    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/03 - Principles of Accounting for Dividends/Unit.md",
+    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/Course.md",
+    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/04 - Preference Share Dividends and Special Equity Changes/Unit.md",
+    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/Course.md",
+    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/02 - Revenue, Expenses, and Period Closing/Unit.md",
+    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/02 - Revenue, Expenses, and Period Closing/05 - Closing Temporary Accounts and Updating Equity.md",
+    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/Unit.md",
+    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/03 - Accounting Foundations Knowledge Check.md",
+    "Welcome.md",
+    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reportiing Fundamentals/Course.md",
+    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/Data/backup-report.json",
+    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/Data/Activities/4351.json",
+    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/Data/Activities/4350.json",
+    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/04 - Preference Share Dividends and Special Equity Changes/02 - Liquidating Dividends and Wasting Assets.md",
+    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/Data/Activities/4349.json",
+    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/04 - Preference Share Dividends and Special Equity Changes/01 - Preference Share Dividend Allocations.md",
+    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/Data/Activities/4348.json",
+    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/04 - Preference Share Dividends and Special Equity Changes",
+    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/03 - Principles of Accounting for Dividends/04 - Cash and Share Dividends Assessment.md",
+    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/Data/Activities/4347.json",
+    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/03 - Principles of Accounting for Dividends/03 - Accounting for Share Dividends.md",
+    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/Data/Activities/4346.json",
+    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/Data/Activities/4345.json",
+    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/03 - Principles of Accounting for Dividends/01 - Dividend Dates and Outstanding Shares.md",
+    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/Data/Activities/4344.json",
+    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/02 - Treasury Shares and Other Capital Transactions/Unit.md",
+    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/02 - Treasury Shares and Other Capital Transactions/04 - Treasury and Capital Transactions Assessment.md",
+    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/02 - Treasury Shares and Other Capital Transactions/03 - Donated Capital and Shareholder Gifts.md",
+    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/02 - Treasury Shares and Other Capital Transactions/02 - Accounting for Share Retirement.md",
+    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/02 - Treasury Shares and Other Capital Transactions/01 - Treasury Share Reacquisition and Reissuance.md",
+    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/01 - Accounting for Share Capital/Unit.md",
+    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/01 - Accounting for Share Capital/04 - Share Capital Fundamentals Knowledge Check.md",
+    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/01 - Accounting for Share Capital/03 - Legal Capital and Share Issuance Costs.md"
+  ]
 }
