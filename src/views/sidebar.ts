@@ -60,20 +60,23 @@ export class StrataSidebarView extends ItemView {
 		root.createEl('h2', { text: 'StrataLMS' });
 		if (!this.plugin.client.hasToken) this.renderLogin(root, controls);
 		else this.renderCourses(root, controls);
-		const browse = root.createEl('button', {
-			cls: 'stratalms-offline-toggle',
-			text: 'Browse offline courses',
+		const offlineSection = root.createEl('details', {
+			cls: 'stratalms-sidebar-section stratalms-offline-section',
 		});
-		const list = root.createDiv({ cls: 'stratalms-offline-list' });
-		controls.registerDomEvent(browse, 'click', () => {
-			browse.disabled = true;
-			void this.renderOfflineCourses(list, controls)
-				.catch(showError)
-				.finally(() => {
-					browse.disabled = false;
+		offlineSection.createEl('summary', { text: 'Offline courses' });
+		const list = offlineSection.createDiv({ cls: 'stratalms-offline-list' });
+		controls.registerDomEvent(offlineSection, 'toggle', () => {
+			if (offlineSection.open && !list.dataset.loaded) {
+				list.dataset.loaded = 'true';
+				void this.renderOfflineCourses(list, controls).catch((error) => {
+					delete list.dataset.loaded;
+					showError(error);
 				});
+			}
 		});
-		const settings = root.createEl('details', { cls: 'stratalms-sidebar-settings' });
+		const settings = root.createEl('details', {
+			cls: 'stratalms-sidebar-settings stratalms-sidebar-section',
+		});
 		settings.createEl('summary', { text: 'Settings' });
 		const readingViewButton = settings.createEl('button', {
 			text: this.plugin.settings.enforceReadingView ? 'Allow editing' : 'Enforce reading view',
@@ -123,20 +126,20 @@ export class StrataSidebarView extends ItemView {
 		const offlineControls = controls.addChild(new Component());
 		this.offlineListControls = offlineControls;
 		list.empty();
-		list.createEl('h3', { text: 'Offline courses' });
 		if (!courses.length)
 			list.createEl('p', {
 				text: 'No course backups found in the configured backup directory.',
 			});
 		for (const course of courses) {
 			const row = list.createDiv({ cls: 'stratalms-course-card' });
-			const open = row.createEl('button', {
+			row.createEl('h4', {
 				cls: 'stratalms-course-title',
 				text: course.title,
 			});
 			row.createEl('small', {
 				text: `Course ${course.courseId} · ${course.instance}`,
 			});
+			const open = row.createEl('button', { text: 'Open' });
 			offlineControls?.registerDomEvent(
 				open,
 				'click',
@@ -213,7 +216,12 @@ export class StrataSidebarView extends ItemView {
 			'click',
 			() => void this.plugin.disconnect().catch(showError),
 		);
-		const search = root.createEl('input', {
+		const courseSection = root.createEl('details', {
+			cls: 'stratalms-sidebar-section stratalms-course-section',
+		});
+		courseSection.open = true;
+		courseSection.createEl('summary', { text: 'My courses' });
+		const search = courseSection.createEl('input', {
 			cls: 'stratalms-course-search',
 			type: 'search',
 			placeholder: 'Search courses...',
@@ -221,10 +229,9 @@ export class StrataSidebarView extends ItemView {
 		search.value = this.filter;
 		controls.registerDomEvent(search, 'input', () => {
 			this.filter = search.value;
-			this.renderCourseList(root, controls);
+			this.renderCourseList(courseSection, controls);
 		});
-		root.createEl('h3', { text: 'My courses' });
-		this.renderCourseList(root, controls);
+		this.renderCourseList(courseSection, controls);
 	}
 
 	private renderCourseList(root: HTMLElement, controls: Component): void {

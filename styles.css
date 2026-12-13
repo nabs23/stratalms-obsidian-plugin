@@ -66,6 +66,22 @@ If your plugin does not need CSS, delete this file.
 	min-width: 0;
 }
 
+.stratalms-sidebar-section {
+	margin-top: 0.75rem;
+	padding-top: 0.65rem;
+	border-top: 1px solid var(--background-modifier-border);
+}
+
+.stratalms-sidebar-section > summary {
+	color: var(--text-muted);
+	cursor: pointer;
+	font-weight: 600;
+}
+
+.stratalms-course-section > .stratalms-course-search {
+	margin-top: 0.6rem;
+}
+
 .stratalms-course-card {
 	display: flex;
 	flex-direction: column;
@@ -123,18 +139,6 @@ If your plugin does not need CSS, delete this file.
 	height: auto;
 	min-height: var(--input-height);
 	white-space: normal;
-}
-
-.stratalms-sidebar-settings {
-	margin-top: 0.75rem;
-	padding-top: 0.65rem;
-	border-top: 1px solid var(--background-modifier-border);
-}
-
-.stratalms-sidebar-settings > summary {
-	color: var(--text-muted);
-	cursor: pointer;
-	font-weight: 600;
 }
 
 .stratalms-sidebar-settings > button {
