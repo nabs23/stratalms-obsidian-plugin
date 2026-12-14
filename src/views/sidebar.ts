@@ -1,4 +1,4 @@
-import { Component, ItemView, Notice, WorkspaceLeaf } from 'obsidian';
+import { Component, ItemView, Notice, setIcon, WorkspaceLeaf } from 'obsidian';
 import type StrataLMSPlugin from '../main';
 import { rebuildOfflineCourse } from '../backup/rebuild';
 import { findOfflineCourses } from '../storage/offline';
@@ -64,9 +64,10 @@ export class StrataSidebarView extends ItemView {
 		const offlineSection = root.createEl('details', {
 			cls: 'stratalms-sidebar-section stratalms-offline-section',
 		});
-		offlineSection.createEl('summary', { text: 'Offline courses' });
+		this.addSectionTitle(offlineSection, controls, 'Offline courses', 'archive');
 		const list = offlineSection.createDiv({ cls: 'stratalms-offline-list' });
 		controls.registerDomEvent(offlineSection, 'toggle', () => {
+			this.updateDisclosureIcon(offlineSection);
 			if (offlineSection.open && !list.dataset.loaded) {
 				list.dataset.loaded = 'true';
 				void this.renderOfflineCourses(list, controls).catch((error) => {
@@ -75,13 +76,19 @@ export class StrataSidebarView extends ItemView {
 				});
 			}
 		});
+		offlineSection.open = true;
+		list.dataset.loaded = 'true';
+		void this.renderOfflineCourses(list, controls).catch((error) => {
+			delete list.dataset.loaded;
+			showError(error);
+		});
 		const settings = root.createEl('details', {
 			cls: 'stratalms-sidebar-settings stratalms-sidebar-section',
 		});
-		settings.createEl('summary', { text: 'Settings' });
-		const readingViewButton = settings.createEl('button', {
+		this.addSectionTitle(settings, controls, 'Settings', 'settings');
+		const readingViewButton = this.iconButton(settings, {
 			text: this.plugin.settings.enforceReadingView ? 'Allow editing' : 'Enforce reading view',
-		});
+		}, 'book-open');
 		controls.registerDomEvent(readingViewButton, 'click', () => {
 			readingViewButton.disabled = true;
 			const requested = !this.plugin.settings.enforceReadingView;
@@ -90,9 +97,9 @@ export class StrataSidebarView extends ItemView {
 				.catch(showError)
 				.finally(() => { readingViewButton.disabled = false; });
 		});
-		const toggleProperties = settings.createEl('button', {
+		const toggleProperties = this.iconButton(settings, {
 			text: this.plugin.settings.hideNoteProperties ? 'Show note metadata' : 'Hide note metadata',
-		});
+		}, 'eye-off');
 		controls.registerDomEvent(toggleProperties, 'click', () => {
 			toggleProperties.disabled = true;
 			void this.plugin.toggleNotePropertyVisibility()
@@ -100,9 +107,9 @@ export class StrataSidebarView extends ItemView {
 				.catch(showError)
 				.finally(() => { toggleProperties.disabled = false; });
 		});
-		const toggleInlineTitle = settings.createEl('button', {
+		const toggleInlineTitle = this.iconButton(settings, {
 			text: this.plugin.settings.hideInlineTitle ? 'Show file titles' : 'Hide file titles',
-		});
+		}, 'heading-1');
 		controls.registerDomEvent(toggleInlineTitle, 'click', () => {
 			toggleInlineTitle.disabled = true;
 			const hidden = !this.plugin.settings.hideInlineTitle;
@@ -142,11 +149,11 @@ export class StrataSidebarView extends ItemView {
 			});
 			const index = course.index;
 			if (index) {
-				const open = row.createEl('button', { text: 'Open' });
+				const open = this.iconButton(row, { text: 'Open' }, 'folder-open');
 				offlineControls?.registerDomEvent(open, 'click', () =>
 					void this.app.workspace.getLeaf(false).openFile(index).catch(showError));
 			}
-			const rebuild = row.createEl('button', { text: 'Rebuild' });
+			const rebuild = this.iconButton(row, { text: 'Rebuild' }, 'refresh-cw');
 			rebuild.disabled = this.plugin.activeBackupId !== undefined;
 			offlineControls?.registerDomEvent(rebuild, 'click', () => {
 				rebuild.disabled = true;
@@ -184,9 +191,9 @@ export class StrataSidebarView extends ItemView {
 		const checkbox = remember.createEl('input', { type: 'checkbox' });
 		checkbox.checked = this.plugin.settings.rememberDevice;
 		remember.appendText(' Remember this device');
-		const button = form.createEl('button', {
+		const button = this.iconButton(form, {
 			text: 'Connect to StrataLMS',
-		});
+		}, 'log-in');
 		controls.registerDomEvent(button, 'click', () => {
 			void (async () => {
 				button.disabled = true;
@@ -215,9 +222,9 @@ export class StrataSidebarView extends ItemView {
 			text: this.plugin.currentUser?.name ?? this.plugin.settings.email,
 		});
 		const actions = header.createDiv({ cls: 'stratalms-account-actions' });
-		const refresh = actions.createEl('button', { text: 'Refresh' });
+		const refresh = this.iconButton(actions, { text: 'Refresh' }, 'refresh-cw');
 		controls.registerDomEvent(refresh, 'click', () => void this.refresh());
-		const logout = actions.createEl('button', { text: 'Sign out' });
+		const logout = this.iconButton(actions, { text: 'Sign out' }, 'log-out');
 		controls.registerDomEvent(
 			logout,
 			'click',
@@ -227,7 +234,7 @@ export class StrataSidebarView extends ItemView {
 			cls: 'stratalms-sidebar-section stratalms-course-section',
 		});
 		courseSection.open = true;
-		courseSection.createEl('summary', { text: 'My courses' });
+		this.addSectionTitle(courseSection, controls, 'My courses', 'library');
 		const search = courseSection.createEl('input', {
 			cls: 'stratalms-course-search',
 			type: 'search',
@@ -285,10 +292,10 @@ export class StrataSidebarView extends ItemView {
 						: `Preparing ${this.plugin.activeOperationName}…`,
 				});
 				if (this.plugin.activeOperationCancellable) {
-					const cancel = card.createEl('button', {
+					const cancel = this.iconButton(card, {
 						cls: 'stratalms-course-cancel',
 						text: `Cancel ${this.plugin.activeOperationName}`,
-					});
+					}, 'x');
 					listControls.registerDomEvent(cancel, 'click', () => {
 						cancel.disabled = true;
 						this.plugin.cancelActiveOperation();
@@ -301,6 +308,7 @@ export class StrataSidebarView extends ItemView {
 				cls: 'stratalms-course-action',
 				text: 'Back up course',
 			});
+			this.addIcon(backup, 'download');
 			backup.disabled = this.plugin.activeBackupId !== undefined;
 			listControls.registerDomEvent(backup, 'click', () => {
 				void (async () => {
@@ -318,6 +326,7 @@ export class StrataSidebarView extends ItemView {
 				cls: 'stratalms-course-action',
 				text: 'Check for updates',
 			});
+			this.addIcon(update, 'git-compare-arrows');
 			update.disabled = this.plugin.activeBackupId !== undefined;
 			listControls.registerDomEvent(update, 'click', () => {
 				void (async () => {
@@ -340,5 +349,35 @@ export class StrataSidebarView extends ItemView {
 		} catch (error) {
 			showError(error);
 		}
+	}
+
+	private iconButton(parent: HTMLElement, options: { text: string; cls?: string }, icon: string): HTMLButtonElement {
+		const button = parent.createEl('button', options);
+		this.addIcon(button, icon);
+		return button;
+	}
+
+	private addIcon(element: HTMLElement, icon: string): void {
+		const label = element.textContent ?? '';
+		element.empty();
+		const iconEl = element.createSpan({ cls: 'stratalms-sidebar-icon', attr: { 'aria-hidden': 'true' } });
+		setIcon(iconEl, icon);
+		element.createSpan({ text: label });
+	}
+
+	private addSectionTitle(section: HTMLDetailsElement, controls: Component, label: string, icon: string): void {
+		const summary = section.createEl('summary', { text: label });
+		this.addIcon(summary, icon);
+		const disclosure = summary.createSpan({
+			cls: 'stratalms-sidebar-disclosure',
+			attr: { 'aria-hidden': 'true' },
+		});
+		setIcon(disclosure, section.open ? 'chevron-down' : 'chevron-right');
+		controls.registerDomEvent(section, 'toggle', () => this.updateDisclosureIcon(section));
+	}
+
+	private updateDisclosureIcon(section: HTMLDetailsElement): void {
+		const disclosure = section.querySelector<HTMLElement>('.stratalms-sidebar-disclosure');
+		if (disclosure) setIcon(disclosure, section.open ? 'chevron-down' : 'chevron-right');
 	}
 }

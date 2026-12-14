@@ -11,6 +11,40 @@ If your plugin does not need CSS, delete this file.
 	min-width: 0;
 }
 
+.stratalms-sidebar button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.5rem;
+	text-align: center;
+}
+
+.stratalms-sidebar-section > summary {
+	display: flex;
+	align-items: center;
+	gap: 0.45rem;
+}
+
+.stratalms-sidebar-disclosure {
+	display: inline-flex;
+	flex: 0 0 auto;
+	align-items: center;
+	margin-left: auto;
+	color: var(--text-faint);
+}
+
+.stratalms-sidebar-icon {
+	display: inline-flex;
+	flex: 0 0 auto;
+	align-items: center;
+	justify-content: center;
+}
+
+.stratalms-sidebar-icon svg {
+	width: 1em;
+	height: 1em;
+}
+
 .stratalms-login {
 	display: flex;
 	flex-direction: column;
