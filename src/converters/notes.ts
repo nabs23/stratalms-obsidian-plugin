@@ -43,9 +43,10 @@ export function activityMarkdown(instance: string, root: string, unitRoot: strin
 	if (Array.isArray(data.slides) && data.slides.length) launchers.push('stratalms-slides');
 	if (Array.isArray(data.html_slides) && data.html_slides.length) launchers.push('stratalms-html-slides');
 	if (normalizeMindmap(data.mindmap)) launchers.push('stratalms-mindmap');
-	const selfCheckQuestions = normalizePractice(data.self_check_questions);
-	const questionBank = normalizePractice(data.assessment_question_bank);
-	if (preserveJson && (selfCheckQuestions.length || questionBank.length)) launchers.push('stratalms-practice');
+	if (type === 'ASSESSMENT' && preserveJson && Array.isArray(data.assessment_question_bank)
+		&& data.assessment_question_bank.length) launchers.push('stratalms-assessment');
+	else if (preserveJson && (normalizePractice(data.self_check_questions).length
+		|| normalizePractice(data.assessment_question_bank).length)) launchers.push('stratalms-practice');
 	if (launchers.length) body = `## Activity tools\n\n\`\`\`stratalms-activity-tools\n${launchers.join('\n')}\n\`\`\`\n\n---\n\n${body}`;
 	const toolProperties = type === 'ARTICLE'
 		? `has_video: ${hasVideo}\nvideo_downloaded: ${videoDownloaded}\nhas_flashcards: ${normalizeDeck(data.ai_flashcards).length > 0}\nhas_mindmap: ${!!normalizeMindmap(data.mindmap)}\n`

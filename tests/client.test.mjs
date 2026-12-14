@@ -151,28 +151,29 @@ test('retries retryable video-status gateway failures', async t => {
 	assert.equal(calls, 2);
 });
 
-test('normalizes proposed assessment question backups and discards answer keys', async () => {
+test('normalizes assessment backups with choice and written questions and discards answer keys', async () => {
 	client.setToken('fixture-session');
 	respondWith(({ url, headers }) => {
 		assert.equal(new URL(url).pathname, '/api/v1/desktop/courses/4/activities/5/questions/backup');
 		assert.equal(headers.Authorization, 'Bearer fixture-session');
 		return { status: 200, json: { data: {
-			activity_id: '5', question_count: 1,
+			activity_id: '5', question_count: 2,
 			questions: [{ id: 9, type: 'multiple_choice', text: 'Choose one', points: 2,
-				options: [{ id: 'a', text: 'First' }, { id: 'b', text: 'Second' }], correct_option_ids: ['b'] }],
+				options: [{ id: 'a', text: 'First' }, { id: 'b', text: 'Second' }], correct_option_ids: ['b'] },
+			{ id: 10, type: 'essay', text: 'Explain your choice', points: 5, options: [] }],
 		} } };
 	});
 	const result = await client.assessmentQuestions('4', '5');
-	assert.deepEqual(result, { activity_id: '5', question_count: 1, questions: [{
+	assert.deepEqual(result, { activity_id: '5', question_count: 2, questions: [{
 		id: '9', type: 'multiple_choice', text: 'Choose one', points: 2,
 		options: [{ id: 'a', text: 'First' }, { id: 'b', text: 'Second' }],
-	}] });
+	}, { id: '10', type: 'essay', text: 'Explain your choice', points: 5, options: [] }] });
 	assert.equal(JSON.stringify(result).includes('correct_option_ids'), false);
 	for (const data of [
 		{ activity_id: '6', question_count: 0, questions: [] },
 		{ activity_id: '5', question_count: 2, questions: [] },
 		{ activity_id: '5', question_count: 1, questions: [{ id: 'q', type: 'multiple_choice', text: 'Q', points: -1, options: [] }] },
-		{ activity_id: '5', question_count: 1, questions: [{ id: 'q', type: 'essay', text: 'Q', points: 1, options: [] }] },
+		{ activity_id: '5', question_count: 1, questions: [{ id: 'q', type: 'unknown', text: 'Q', points: 1, options: [] }] },
 	]) {
 		respond({ data });
 		await assert.rejects(client.assessmentQuestions('4', '5'), /assessment|Invalid StrataLMS activity/);

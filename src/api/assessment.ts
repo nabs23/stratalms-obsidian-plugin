@@ -27,7 +27,7 @@ export function normalizeAssessmentQuestions(value: unknown): AssessmentQuestion
 		seenQuestions.add(questionId);
 		const type = text(question.type);
 		const prompt = text(question.text);
-		if (!type || !['multiple_choice', 'true_false'].includes(type) || !prompt
+		if (!type || !['multiple_choice', 'true_false', 'short_answer', 'essay'].includes(type) || !prompt
 			|| typeof question.points !== 'number' || !Number.isFinite(question.points) || question.points < 0
 			|| !Array.isArray(question.options)) {
 			throw new Error(`Unsupported or invalid assessment question ${questionId}.`);
@@ -43,7 +43,9 @@ export function normalizeAssessmentQuestions(value: unknown): AssessmentQuestion
 			if (!optionText) throw new Error(`Invalid option ${optionId} for assessment question ${questionId}.`);
 			return { id: optionId, text: optionText };
 		});
-		if (options.length < 2) throw new Error(`Assessment question ${questionId} has fewer than two answer options.`);
+		if ((type === 'multiple_choice' || type === 'true_false') && options.length < 2) {
+			throw new Error(`Assessment question ${questionId} has fewer than two answer options.`);
+		}
 		return { id: questionId, type, text: prompt, points: question.points, options };
 	});
 }

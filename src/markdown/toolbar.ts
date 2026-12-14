@@ -16,6 +16,7 @@ import { activityHeaderHash } from '../backup/merge';
 import { addDownloadedVideoEmbed, removeDownloadedVideoEmbed } from '../converters/notes';
 import type StrataLMSPlugin from '../main';
 import { LEARNING_UI_VIEW, LearningUiView } from '../views/learning-ui';
+import { ASSESSMENT_VIEW, AssessmentView } from '../views/assessment';
 
 export function registerStudyTools(plugin: StrataLMSPlugin): void {
 	const tools = new Map<string, MarkdownPostProcessor>();
@@ -34,6 +35,7 @@ export function registerStudyTools(plugin: StrataLMSPlugin): void {
 		});
 	};
 	plugin.registerView(LEARNING_UI_VIEW, leaf => new LearningUiView(leaf));
+	plugin.registerView(ASSESSMENT_VIEW, leaf => new AssessmentView(leaf));
 	registerTool('stratalms-learning-ui', (el, ctx) => {
 		el.addClass('stratalms-activity-tool');
 		const htmlPath = ctx.sourcePath.replace(/\/index\.md$/, '/learning-ui.html');
@@ -199,6 +201,18 @@ export function registerStudyTools(plugin: StrataLMSPlugin): void {
 			});
 		} catch { el.createEl('small', { text: 'Unable to read local practice questions.' }); }
 	});
+	registerTool('stratalms-assessment', async (el, ctx) => {
+		el.addClass('stratalms-activity-tool');
+		const child = new MarkdownRenderChild(el);
+		ctx.addChild(child);
+		const button = el.createEl('button', { text: 'Preview assessment', cls: 'stratalms-activity-tool-button' });
+		styleToolButton(button, 'clipboard-check');
+		child.registerDomEvent(button, 'click', () => {
+			void plugin.app.workspace.getLeaf('tab')
+				.setViewState({ type: ASSESSMENT_VIEW, active: true, state: { sourcePath: ctx.sourcePath } })
+				.catch(showError);
+		});
+	});
 	registerTool('stratalms-tools', async (el, ctx) => {
 		el.addClass('stratalms-activity-tool');
 		try {
@@ -335,7 +349,10 @@ async function renderActivityToolRow(
 ): Promise<void> {
 	const row = el.createDiv({ cls: 'stratalms-activity-tool-row' });
 	const pending = [];
-	for (const name of new Set(names)) {
+	const toolNames = new Set(names);
+	// Older assessment notes included both launchers in the same row.
+	if (toolNames.has('stratalms-assessment')) toolNames.delete('stratalms-practice');
+	for (const name of toolNames) {
 		const render = tools.get(name);
 		if (render) pending.push(render(row.createDiv(), ctx));
 	}

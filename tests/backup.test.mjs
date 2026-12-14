@@ -583,8 +583,9 @@ test('backs up normalized assessment questions without answer keys and tolerates
 	const source = files.get(coursePath + '/Data/Activities/3.json');
 	assert.match(source, /"assessment_question_bank"/);
 	assert.doesNotMatch(source, /correct_option_ids/);
-	const note = files.get(coursePath + '/01 - Unit/01 - Check.md');
-	assert.match(note, /```stratalms-practice/);
+	const note = files.get(coursePath + '/01 - Unit/01 - Check/index.md');
+	assert.match(note, /```stratalms-activity-tools\n[\s\S]*?stratalms-assessment/);
+	assert.doesNotMatch(note, /\bstratalms-practice\b/);
 	const report = JSON.parse(files.get(coursePath + '/Data/backup-report.json'));
 	assert.deepEqual(report.assessment_failures, []);
 
