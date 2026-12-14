@@ -22,6 +22,16 @@
             }
           },
           {
+            "id": "5ea6079c250b3edc",
+            "type": "leaf",
+            "state": {
+              "type": "stratalms-mindmap",
+              "state": {},
+              "icon": "git-fork",
+              "title": "Mindmap"
+            }
+          },
+          {
             "id": "e22b214192071e73",
             "type": "leaf",
             "state": {
@@ -33,8 +43,7 @@
               "title": "Flashcards"
             }
           }
-        ],
-        "currentTab": 1
+        ]
       }
     ],
     "direction": "vertical"
@@ -208,11 +217,8 @@
       "bases:Create new base": false
     }
   },
-  "active": "e22b214192071e73",
+  "active": "8d5e13b8d0645b56",
   "lastOpenFiles": [
-    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/03 - Accounting Foundations Knowledge Check/index.md",
-    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/04 - Debits, Credits, and Account Balances/index.md",
-    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/01 - Business-Client Requirements and Accounting Vocabulary/index.md",
     "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/Assets/Audio/20081-e0940dec2101a766a24f8229.wav",
     "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/Assets/Audio/20081-b3ee874e253ad63500c80b1a.wav",
     "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/Assets/Audio/20081-e7e87c5711482381fac8b657.wav",
@@ -223,12 +229,16 @@
     "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/Assets/Audio/20081-a239ae3d733761a9d584ac5a.wav",
     "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/Assets/Audio/20081-6713488dfad55ab931f351d5.wav",
     "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/Assets/Audio/20081-bc6fec8be91fc6178fc5c99a.wav",
-    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/Unit.md",
+    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/Assets/Audio/20081-79e3c1f725fbaca02200351c.wav",
     "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/Course.md",
+    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/01 - Business-Client Requirements and Accounting Vocabulary/index.md",
+    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/Unit.md",
+    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/03 - Accounting Foundations Knowledge Check/index.md",
+    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/02 - The Accounting Equation, Accounts, and Journals/index.md",
+    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/04 - Debits, Credits, and Account Balances/index.md",
     "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/07 - Accounting Foundations Comprehensive Assessment/index.md",
     "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/06 - Journal and Posting Practice/index.md",
     "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/05 - Recording and Posting a Balanced Transaction/index.md",
-    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/02 - The Accounting Equation, Accounts, and Journals/index.md",
     "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/Assets/74ef0f8f02ca-647ea8c82e88.png",
     "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/Assets/97aba5205287-207a3be67053.png",
     "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/Assets/eb9660a400f3-486de612f9a7.png",

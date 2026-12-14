@@ -79,6 +79,7 @@ export interface BackupManifest {
 	last_backup: string;
 	pending_run?: { id: string; tree_hash: string };
 	indexes?: Record<string, { generated_hash?: string; header_hash?: string }>;
+	units?: Record<string, { id: string; title: string; description?: string; activity_ids: string[] }>;
 	activities: Record<string, {
 		path: string;
 		status: 'complete' | 'failed';

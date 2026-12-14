@@ -5,7 +5,8 @@ export interface OfflineCourse {
 	title: string;
 	courseId: string;
 	instance: string;
-	index: TFile;
+	rootPath: string;
+	index: TFile | null;
 }
 
 export async function findOfflineCourses(vault: Vault, directory: string): Promise<OfflineCourse[]> {
@@ -18,12 +19,13 @@ export async function findOfflineCourses(vault: Vault, directory: string): Promi
 			if (!(folder instanceof TFolder)) continue;
 			const index = vault.getAbstractFileByPath(folder.path + '/Course.md');
 			const manifest = vault.getAbstractFileByPath(folder.path + '/Data/manifest.json');
-			if (!(index instanceof TFile) || !(manifest instanceof TFile)) continue;
+			if (!(manifest instanceof TFile)) continue;
 			const content = await vault.cachedRead(manifest);
 			try {
 				const data: unknown = JSON.parse(content);
 				if (data && typeof data === 'object' && 'instance' in data && typeof data.instance === 'string'
 					&& 'course_id' in data && typeof data.course_id === 'string') {
+					if (!(index instanceof TFile) && (!('schema_version' in data) || data.schema_version !== 1)) continue;
 					let title = folder.name;
 					const courseFile = vault.getAbstractFileByPath(folder.path + '/Data/course.json');
 					if (courseFile instanceof TFile) {
@@ -35,7 +37,8 @@ export async function findOfflineCourses(vault: Vault, directory: string): Promi
 						}
 						} catch { /* Show the readable folder name if metadata is incomplete. */ }
 					}
-					courses.push({ title, courseId: data.course_id, instance: data.instance, index });
+					courses.push({ title, courseId: data.course_id, instance: data.instance,
+						rootPath: folder.path, index: index instanceof TFile ? index : null });
 				}
 			} catch {
 				// An incomplete manifest should not hide other readable backups.

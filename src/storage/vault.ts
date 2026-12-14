@@ -39,6 +39,13 @@ export class VaultStore {
 		return file instanceof TFile ? this.vault.read(file) : null;
 	}
 
+	async create(path: string, content: string): Promise<void> {
+		const normalized = this.vaultPath(path);
+		const slash = normalized.lastIndexOf('/');
+		if (slash > 0) await this.ensureFolder(normalized.slice(0, slash));
+		await this.vault.create(normalized, content);
+	}
+
 	async exists(path: string): Promise<boolean> {
 		return this.vault.getAbstractFileByPath(this.vaultPath(path)) instanceof TFile;
 	}

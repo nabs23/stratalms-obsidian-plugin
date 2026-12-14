@@ -1,8 +1,9 @@
-import { Component, ItemView, WorkspaceLeaf } from 'obsidian';
+import { Component, ItemView, Notice, WorkspaceLeaf } from 'obsidian';
 import type StrataLMSPlugin from '../main';
+import { rebuildOfflineCourse } from '../backup/rebuild';
 import { findOfflineCourses } from '../storage/offline';
 import { formatBackupProgress } from '../backup/progress';
-import { showError } from '../storage/vault';
+import { showError, VaultStore } from '../storage/vault';
 import type { BackupProgress } from '../types';
 
 export const STRATALMS_VIEW = 'stratalms-sidebar';
@@ -139,16 +140,22 @@ export class StrataSidebarView extends ItemView {
 			row.createEl('small', {
 				text: `Course ${course.courseId} · ${course.instance}`,
 			});
-			const open = row.createEl('button', { text: 'Open' });
-			offlineControls?.registerDomEvent(
-				open,
-				'click',
-				() =>
-					void this.app.workspace
-						.getLeaf(false)
-						.openFile(course.index)
-						.catch(showError),
-			);
+			const index = course.index;
+			if (index) {
+				const open = row.createEl('button', { text: 'Open' });
+				offlineControls?.registerDomEvent(open, 'click', () =>
+					void this.app.workspace.getLeaf(false).openFile(index).catch(showError));
+			}
+			const rebuild = row.createEl('button', { text: 'Rebuild' });
+			rebuild.disabled = this.plugin.activeBackupId !== undefined;
+			offlineControls?.registerDomEvent(rebuild, 'click', () => {
+				rebuild.disabled = true;
+				const store = new VaultStore(this.app.vault, this.app.fileManager);
+				void this.plugin.runCourseOperation(course.courseId, 'rebuild', async () => {
+					const result = await rebuildOfflineCourse(store, course);
+					new Notice(`Rebuilt ${course.title}. ${result.rebuilt} activities rebuilt, ${result.skipped} missing saved data, ${result.conflicts} note conflicts.`);
+				}, false).catch(showError).finally(() => { rebuild.disabled = false; });
+			});
 		}
 	}
 
