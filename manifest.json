@@ -1,7 +1,7 @@
 {
 	"id": "stratalms",
 	"name": "StrataLMS",
-	"version": "1.0.0",
+	"version": "1.0.1",
 	"minAppVersion": "1.12.3",
 	"description": "Back up StrataLMS courses into portable Markdown for offline reading.",
 	"author": "StrataLMS",
