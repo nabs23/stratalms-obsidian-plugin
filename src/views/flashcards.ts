@@ -22,6 +22,7 @@ export class FlashcardsView extends ItemView {
 		this.sourcePath = typeof state.sourcePath === 'string' ? state.sourcePath : '';
 		const root = this.contentEl;
 		root.empty();
+		root.addClass('stratalms-flashcards-view');
 		let deck: Awaited<ReturnType<typeof readLocalDeck>>;
 		try { deck = await readLocalDeck(this.app, this.sourcePath); }
 		catch (error) {
@@ -32,8 +33,11 @@ export class FlashcardsView extends ItemView {
 		const previous = await readReviewState(this.app, deck.dataFolder, deck.activityId).catch(error => { showError(error); return undefined; });
 		if (this.controls !== controls) return;
 		root.tabIndex = 0;
-		root.createEl('h2', { text: deck.title });
-		const panel = root.createDiv({ cls: 'stratalms-flashcards' });
+		const layout = root.createDiv({ cls: 'stratalms-flashcards-layout' });
+		if (deck.title.toLowerCase() !== 'index') {
+			layout.createEl('h2', { text: deck.title, cls: 'stratalms-flashcards-title' });
+		}
+		const panel = layout.createDiv({ cls: 'stratalms-flashcards' });
 		const header = panel.createDiv({ cls: 'stratalms-flashcards-header' });
 		header.createEl('strong', { text: 'Flashcards' });
 		const count = header.createEl('span');
@@ -112,7 +116,10 @@ export class FlashcardsView extends ItemView {
 			else return;
 			event.preventDefault();
 		});
-		root.createEl('small', { text: 'Use the arrow keys to navigate and space to flip.' });
+		layout.createEl('small', {
+			cls: 'stratalms-flashcards-hint',
+			text: 'Use the arrow keys to navigate and space to flip.',
+		});
 		render();
 		root.focus();
 	}

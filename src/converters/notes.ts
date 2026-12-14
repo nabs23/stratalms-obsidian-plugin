@@ -30,22 +30,23 @@ export function activityMarkdown(instance: string, root: string, unitRoot: strin
 	const hasVideo = type === 'ARTICLE' && (hasArticleVideo(data) || videoDownloaded);
 	let body = activityBody(data, instance, type);
 	const launchers: string[] = [];
-	if (type === 'ARTICLE') launchers.push('```stratalms-learning-ui\n```');
+	if (type === 'ARTICLE') launchers.push('stratalms-learning-ui');
 	const videoUrl = typeof data.url === 'string' && (data.url.startsWith('mux://') || /(?:youtube\.com|youtu\.be)/i.test(data.url)) ? data.url : undefined;
 	const articleVideo: string[] = [];
+	if (type === 'ARTICLE' && (Array.isArray(data.slides) || Array.isArray(data.html_slides))) launchers.push('stratalms-slide-audio');
 	if (videoUrl) articleVideo.push('```stratalms-inline-video\n```');
 	if ((preserveJson && hasVideo) || videoDownloaded) articleVideo.push('```stratalms-video\n```');
 	if (articleVideo.length) body = [...articleVideo, body].join('\n\n');
 	if (normalizeDeck(data.ai_flashcards).length) {
-		launchers.push('```stratalms-tools\n```');
+		launchers.push('stratalms-tools');
 	}
-	if (Array.isArray(data.slides) && data.slides.length) launchers.push('```stratalms-slides\n```');
-	if (Array.isArray(data.html_slides) && data.html_slides.length) launchers.push('```stratalms-html-slides\n```');
-	if (normalizeMindmap(data.mindmap)) launchers.push('```stratalms-mindmap\n```');
+	if (Array.isArray(data.slides) && data.slides.length) launchers.push('stratalms-slides');
+	if (Array.isArray(data.html_slides) && data.html_slides.length) launchers.push('stratalms-html-slides');
+	if (normalizeMindmap(data.mindmap)) launchers.push('stratalms-mindmap');
 	const selfCheckQuestions = normalizePractice(data.self_check_questions);
 	const questionBank = normalizePractice(data.assessment_question_bank);
-	if (preserveJson && (selfCheckQuestions.length || questionBank.length)) launchers.push('```stratalms-practice\n```');
-	if (launchers.length) body = `## Activity tools\n\n${launchers.join('\n\n')}\n\n---\n\n${body}`;
+	if (preserveJson && (selfCheckQuestions.length || questionBank.length)) launchers.push('stratalms-practice');
+	if (launchers.length) body = `## Activity tools\n\n\`\`\`stratalms-activity-tools\n${launchers.join('\n')}\n\`\`\`\n\n---\n\n${body}`;
 	const toolProperties = type === 'ARTICLE'
 		? `has_video: ${hasVideo}\nvideo_downloaded: ${videoDownloaded}\nhas_flashcards: ${normalizeDeck(data.ai_flashcards).length > 0}\nhas_mindmap: ${!!normalizeMindmap(data.mindmap)}\n`
 		: '';

@@ -1,4 +1,4 @@
-import { MarkdownRenderChild, Platform, TFile } from 'obsidian';
+import { MarkdownRenderChild, Platform, setIcon, TFile, type MarkdownPostProcessor } from 'obsidian';
 import { readLocalDeck, readReviewState, recordReview } from '../study/local';
 import { FLASHCARDS_VIEW, FlashcardsView } from '../views/flashcards';
 import { PRACTICE_VIEW, PracticeView } from '../views/practice';
@@ -10,6 +10,7 @@ import { HTML_SLIDES_VIEW, HtmlSlidesView } from '../views/html-slides';
 import { showError } from '../storage/vault';
 import { backupDirectory } from '../storage/paths';
 import { downloadVideo } from '../storage/video';
+import { downloadSlideAudios, readSlideAudioState } from '../storage/slide-audio';
 import { normalizeInstanceUrl } from '../api/client';
 import { activityHeaderHash } from '../backup/merge';
 import { addDownloadedVideoEmbed, removeDownloadedVideoEmbed } from '../converters/notes';
@@ -17,13 +18,29 @@ import type StrataLMSPlugin from '../main';
 import { LEARNING_UI_VIEW, LearningUiView } from '../views/learning-ui';
 
 export function registerStudyTools(plugin: StrataLMSPlugin): void {
+	const tools = new Map<string, MarkdownPostProcessor>();
+	plugin.registerMarkdownCodeBlockProcessor('stratalms-activity-tools', (source, el, ctx) =>
+		renderActivityToolRow(el, ctx, source.trim().split(/\s+/), tools));
+	const registerTool = (name: string, render: MarkdownPostProcessor) => {
+		tools.set(name, render);
+		plugin.registerMarkdownCodeBlockProcessor(name, async (_source, el, ctx) => {
+			const section = ctx.getSectionInfo(el);
+			const note = plugin.app.vault.getAbstractFileByPath(ctx.sourcePath);
+			const markdown = section?.text ?? (note instanceof TFile ? await plugin.app.vault.cachedRead(note) : '');
+			const legacy = legacyActivityTools(markdown, name, tools, section);
+			if (!legacy) return render(el, ctx);
+			if (legacy[0] === name) await renderActivityToolRow(el, ctx, legacy, tools);
+			else el.hidden = true;
+		});
+	};
 	plugin.registerView(LEARNING_UI_VIEW, leaf => new LearningUiView(leaf));
-	plugin.registerMarkdownCodeBlockProcessor('stratalms-learning-ui', (source, el, ctx) => {
+	registerTool('stratalms-learning-ui', (el, ctx) => {
 		el.addClass('stratalms-activity-tool');
 		const htmlPath = ctx.sourcePath.replace(/\/index\.md$/, '/learning-ui.html');
 		const child = new MarkdownRenderChild(el);
 		ctx.addChild(child);
 		const button = el.createEl('button', { text: 'Open styled content', cls: 'stratalms-activity-tool-button' });
+		styleToolButton(button, 'book-open');
 		child.registerDomEvent(button, 'click', () => {
 			button.disabled = true;
 			void (async () => {
@@ -85,12 +102,48 @@ export function registerStudyTools(plugin: StrataLMSPlugin): void {
 			}
 		} catch (error) { el.createEl('small', { text: error instanceof Error ? error.message : 'Could not render activity video.' }); }
 	});
+	registerTool('stratalms-slide-audio', async (el, ctx) => {
+		el.addClass('stratalms-activity-tool');
+		const button = el.createEl('button', { text: 'Download slide audio', cls: 'stratalms-activity-tool-button' });
+		styleToolButton(button, 'download');
+		const buttonStatus = button.createSpan({ cls: 'stratalms-activity-tool-status' });
+		buttonStatus.setText('Checking audio…');
+		button.disabled = true;
+		try {
+			const state = await readSlideAudioState(plugin.app, ctx.sourcePath);
+			if (!state.files.length) {
+				buttonStatus.setText('No slide audio');
+				button.disabled = true;
+				return;
+			}
+			const child = new MarkdownRenderChild(el);
+			ctx.addChild(child);
+			const update = () => {
+				const saved = state.files.filter(file => plugin.app.vault.getAbstractFileByPath(file.path) instanceof TFile).length;
+				buttonStatus.setText(`${saved}/${state.files.length} downloaded`);
+				const label = button.querySelector('.stratalms-activity-tool-label');
+				if (label) label.setText(saved === state.files.length ? 'Download audio again' : `Download audio (${state.files.length} files)`);
+				button.disabled = false;
+			};
+			update();
+			child.registerDomEvent(button, 'click', () => {
+				button.disabled = true;
+				buttonStatus.setText('Starting download…');
+				void downloadSlideAudios(plugin.app.vault, state.files, (done, total) => buttonStatus.setText(`Downloading ${done}/${total}…`))
+					.then(update)
+					.catch(error => { buttonStatus.setText(error instanceof Error ? error.message : 'Download failed'); button.disabled = false; });
+			});
+		} catch (error) {
+			buttonStatus.setText(error instanceof Error ? error.message : 'Could not check audio');
+			button.disabled = true;
+		}
+	});
 	plugin.registerView(MINDMAP_VIEW, leaf => new MindmapView(leaf));
 	plugin.registerView(SLIDES_VIEW, leaf => new SlidesView(leaf));
 	plugin.registerView(HTML_SLIDES_VIEW, leaf => new HtmlSlidesView(leaf));
 	plugin.registerView(PRACTICE_VIEW, leaf => new PracticeView(leaf));
 	plugin.registerView(FLASHCARDS_VIEW, leaf => new FlashcardsView(leaf));
-	plugin.registerMarkdownCodeBlockProcessor('stratalms-mindmap', async (_source, el, ctx) => {
+	registerTool('stratalms-mindmap', async (el, ctx) => {
 		el.addClass('stratalms-activity-tool');
 		try {
 			const map = await readLocalMindmap(plugin.app, ctx.sourcePath);
@@ -98,37 +151,40 @@ export function registerStudyTools(plugin: StrataLMSPlugin): void {
 			const child = new MarkdownRenderChild(el);
 			ctx.addChild(child);
 			const button = el.createEl('button', { text: 'Open mindmap', cls: 'stratalms-activity-tool-button' });
+			styleToolButton(button, 'network');
 			child.registerDomEvent(button, 'click', () => {
 				const leaf = plugin.app.workspace.getLeaf('tab');
 				void leaf.setViewState({ type: MINDMAP_VIEW, active: true, state: { sourcePath: ctx.sourcePath } }).catch(showError);
 			});
 		} catch { el.createEl('small', { text: 'Unable to read the local mindmap.' }); }
 	});
-	plugin.registerMarkdownCodeBlockProcessor('stratalms-slides', async (_source, el, ctx) => {
+	registerTool('stratalms-slides', async (el, ctx) => {
 		el.addClass('stratalms-activity-tool');
 		try {
 			const slides = await readLocalSlides(plugin.app, ctx.sourcePath);
 			const child = new MarkdownRenderChild(el);
 			ctx.addChild(child);
 			const button = el.createEl('button', { text: `Open slides (${slides.length})`, cls: 'stratalms-activity-tool-button' });
+			styleToolButton(button, 'images');
 			child.registerDomEvent(button, 'click', () => {
 				void plugin.app.workspace.getLeaf('tab').setViewState({ type: SLIDES_VIEW, active: true, state: { sourcePath: ctx.sourcePath } }).catch(showError);
 			});
 		} catch (error) { el.createEl('small', { text: error instanceof Error ? error.message : 'Could not load saved slides.' }); }
 	});
-	plugin.registerMarkdownCodeBlockProcessor('stratalms-html-slides', async (_source, el, ctx) => {
+	registerTool('stratalms-html-slides', async (el, ctx) => {
 		el.addClass('stratalms-activity-tool');
 		try {
 			const slides = await readLocalHtmlSlides(plugin.app, ctx.sourcePath);
 			const child = new MarkdownRenderChild(el);
 			ctx.addChild(child);
 			const button = el.createEl('button', { text: `Open HTML slides (${slides.length})`, cls: 'stratalms-activity-tool-button' });
+			styleToolButton(button, 'code-xml');
 			child.registerDomEvent(button, 'click', () => {
 				void plugin.app.workspace.getLeaf('tab').setViewState({ type: HTML_SLIDES_VIEW, active: true, state: { sourcePath: ctx.sourcePath } }).catch(showError);
 			});
 		} catch (error) { el.createEl('small', { text: error instanceof Error ? error.message : 'Could not load HTML slides.' }); }
 	});
-	plugin.registerMarkdownCodeBlockProcessor('stratalms-practice', async (_source, el, ctx) => {
+	registerTool('stratalms-practice', async (el, ctx) => {
 		el.addClass('stratalms-activity-tool');
 		try {
 			const practice = await readLocalPractice(plugin.app, ctx.sourcePath);
@@ -136,13 +192,14 @@ export function registerStudyTools(plugin: StrataLMSPlugin): void {
 			const child = new MarkdownRenderChild(el);
 			ctx.addChild(child);
 			const button = el.createEl('button', { text: `Practice questions (${practice.questions.length})`, cls: 'stratalms-activity-tool-button' });
+			styleToolButton(button, 'circle-help');
 			child.registerDomEvent(button, 'click', () => {
 				const leaf = Platform.isDesktopApp ? plugin.app.workspace.openPopoutLeaf() : plugin.app.workspace.getLeaf('tab');
 				void leaf.setViewState({ type: PRACTICE_VIEW, active: true, state: { sourcePath: ctx.sourcePath } }).catch(showError);
 			});
 		} catch { el.createEl('small', { text: 'Unable to read local practice questions.' }); }
 	});
-	plugin.registerMarkdownCodeBlockProcessor('stratalms-tools', async (_source, el, ctx) => {
+	registerTool('stratalms-tools', async (el, ctx) => {
 		el.addClass('stratalms-activity-tool');
 		try {
 			const deck = await readLocalDeck(plugin.app, ctx.sourcePath);
@@ -150,6 +207,7 @@ export function registerStudyTools(plugin: StrataLMSPlugin): void {
 			const child = new MarkdownRenderChild(el);
 			ctx.addChild(child);
 			const button = el.createEl('button', { text: `Study flashcards (${deck.cards.length})`, cls: 'stratalms-activity-tool-button' });
+			styleToolButton(button, 'layers');
 			child.registerDomEvent(button, 'click', () => {
 				void plugin.app.workspace.getLeaf('tab').setViewState({ type: FLASHCARDS_VIEW, active: true, state: { sourcePath: ctx.sourcePath } }).catch(showError);
 			});
@@ -267,6 +325,53 @@ function videoFailureMessage(error: unknown, stage: 'availability' | 'download' 
 	}
 	const label = stage === 'availability' ? 'Video availability check failed' : stage === 'download' ? 'Video download failed' : 'The video downloaded, but saving it to the activity backup failed';
 	return `${label}: ${message}`;
+}
+
+async function renderActivityToolRow(
+	el: HTMLElement,
+	ctx: Parameters<MarkdownPostProcessor>[1],
+	names: string[],
+	tools: ReadonlyMap<string, MarkdownPostProcessor>,
+): Promise<void> {
+	const row = el.createDiv({ cls: 'stratalms-activity-tool-row' });
+	const pending = [];
+	for (const name of new Set(names)) {
+		const render = tools.get(name);
+		if (render) pending.push(render(row.createDiv(), ctx));
+	}
+	await Promise.all(pending);
+}
+
+function legacyActivityTools(
+	markdown: string,
+	name: string,
+	tools: ReadonlyMap<string, MarkdownPostProcessor>,
+	section: ReturnType<Parameters<MarkdownPostProcessor>[1]['getSectionInfo']>,
+): string[] | undefined {
+	const heading = /^## Activity tools[ \t]*\r?$/m.exec(markdown);
+	if (!heading) return;
+	const start = heading.index + heading[0].length;
+	const content = markdown.slice(start);
+	const divider = /^---[ \t]*\r?$/m.exec(content);
+	if (!divider) return;
+	const blocks = [...content.slice(0, divider.index).matchAll(/^```(stratalms-[\w-]+)[ \t]*\r?\n[\s\S]*?^```[ \t]*\r?$/gm)];
+	const names = blocks.map(block => block[1] ?? '').filter(key => tools.has(key));
+	if (names.length < 2 || names.filter(key => key === name).length !== 1) return;
+	if (section) {
+		const line = markdown.slice(0, start + (blocks.find(block => block[1] === name)?.index ?? 0)).split('\n').length - 1;
+		if (line < section.lineStart || line > section.lineEnd) return;
+	} else if (markdown.split('```' + name + '\n').length > 2) {
+		return;
+	}
+	return names;
+}
+
+function styleToolButton(button: HTMLButtonElement, icon: string): void {
+	const label = button.textContent ?? '';
+	button.empty();
+	const iconEl = button.createSpan({ cls: 'stratalms-activity-tool-icon' });
+	setIcon(iconEl, icon);
+	button.createSpan({ text: label, cls: 'stratalms-activity-tool-label' });
 }
 
 function youtubeEmbedUrl(raw: string): string | undefined {
