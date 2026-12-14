@@ -105,7 +105,7 @@ export async function recordPracticeSession(app: App, folder: string, activityId
 
 export async function readLocalMindmap(app: App, sourcePath: string) {
 	const note = app.vault.getAbstractFileByPath(sourcePath);
-	const root = note?.parent?.parent;
+	const root = note?.parent?.parent?.parent;
 	if (!(note instanceof TFile) || !root || !isActivityNotePath(sourcePath.slice(root.path.length + 1))) return;
 	const meta = app.metadataCache.getFileCache(note)?.frontmatter;
 	const id = meta?.activity_id as unknown;
@@ -119,10 +119,44 @@ export async function readLocalMindmap(app: App, sourcePath: string) {
 	return tree ? { tree, title: note.basename } : undefined;
 }
 
+export async function readLocalSlides(app: App, sourcePath: string) {
+	const note = app.vault.getAbstractFileByPath(sourcePath);
+	const root = note?.parent?.parent?.parent;
+	if (!(note instanceof TFile) || !root || !isActivityNotePath(sourcePath.slice(root.path.length + 1))) throw new Error('This note is not in the StrataLMS activity backup layout.');
+	const cachedMeta = app.metadataCache.getFileCache(note)?.frontmatter;
+	const noteText = await app.vault.cachedRead(note);
+	const frontmatter = noteText.match(/^---\r?\n([\s\S]*?)\r?\n---/m)?.[1] ?? '';
+	const idValue = cachedMeta?.activity_id ?? frontmatter.match(/^activity_id:\s*["']?([^"'\r\n]+)["']?\s*$/m)?.[1];
+	const id = typeof idValue === 'string' || typeof idValue === 'number' ? String(idValue) : '';
+	if ((cachedMeta?.stratalms !== true && !/^stratalms:\s*true\s*$/m.test(frontmatter)) || !/^[\w-]+$/.test(id)) throw new Error('Activity ID is missing from this note. Regenerate the course backup.');
+	const file = app.vault.getAbstractFileByPath(`${root.path}/Data/Activities/${id}.json`);
+	if (!(file instanceof TFile)) throw new Error(`Activity JSON for ${id} is missing. Enable Preserve activity JSON and update the course.`);
+	const data = JSON.parse(await app.vault.cachedRead(file)) as JsonObject;
+	if (String(data.id) !== id || !Array.isArray(data.slides) || !data.slides.length) throw new Error('No slides were found in the saved activity JSON.');
+	return data.slides.filter((slide): slide is JsonObject => !!slide && typeof slide === 'object' && !Array.isArray(slide));
+}
+
+export async function readLocalHtmlSlides(app: App, sourcePath: string) {
+	const note = app.vault.getAbstractFileByPath(sourcePath);
+	const root = note?.parent?.parent?.parent;
+	if (!(note instanceof TFile) || !root || !isActivityNotePath(sourcePath.slice(root.path.length + 1))) throw new Error('This note is not in the StrataLMS activity backup layout.');
+	const cachedMeta = app.metadataCache.getFileCache(note)?.frontmatter;
+	const noteText = await app.vault.cachedRead(note);
+	const frontmatter = noteText.match(/^---\r?\n([\s\S]*?)\r?\n---/m)?.[1] ?? '';
+	const rawId = cachedMeta?.activity_id ?? frontmatter.match(/^activity_id:\s*["']?([^"'\r\n]+)["']?\s*$/m)?.[1];
+	const id = typeof rawId === 'string' || typeof rawId === 'number' ? String(rawId) : '';
+	if ((cachedMeta?.stratalms !== true && !/^stratalms:\s*true\s*$/m.test(frontmatter)) || !/^[\w-]+$/.test(id)) throw new Error('Activity ID is missing from this note.');
+	const file = app.vault.getAbstractFileByPath(`${root.path}/Data/Activities/${id}.json`);
+	if (!(file instanceof TFile)) throw new Error(`Activity JSON for ${id} is missing. Enable Preserve activity JSON and update the course.`);
+	const data = JSON.parse(await app.vault.cachedRead(file)) as JsonObject;
+	if (String(data.id) !== id || !Array.isArray(data.html_slides) || !data.html_slides.length) throw new Error('No HTML slides were found in the saved activity JSON.');
+	return data.html_slides.filter((slide): slide is JsonObject => !!slide && typeof slide === 'object' && !Array.isArray(slide));
+}
+
 /** Find note names for related-link matching inside this backup only. */
 export function localCourseMarkdownFiles(app: App, sourcePath: string): TFile[] {
 	const note = app.vault.getAbstractFileByPath(sourcePath);
-	const root = note?.parent?.parent;
+	const root = note?.parent?.parent?.parent;
 	if (!(note instanceof TFile) || !(root instanceof TFolder)) return [];
 	const files: TFile[] = [];
 	const pending = [...root.children];
@@ -136,7 +170,7 @@ export function localCourseMarkdownFiles(app: App, sourcePath: string): TFile[] 
 
 export async function readLocalVideo(app: App, sourcePath: string) {
 	const note = app.vault.getAbstractFileByPath(sourcePath);
-	const root = note?.parent?.parent;
+	const root = note?.parent?.parent?.parent;
 	if (!(note instanceof TFile) || !root || !isActivityNotePath(sourcePath.slice(root.path.length + 1))) return;
 	const rawMeta: unknown = app.metadataCache.getFileCache(note)?.frontmatter;
 	if (!rawMeta || typeof rawMeta !== 'object') return;
@@ -171,7 +205,7 @@ export async function readLocalVideo(app: App, sourcePath: string) {
 
 export async function readLocalAssetState(app: App, sourcePath: string) {
 	const note = app.vault.getAbstractFileByPath(sourcePath);
-	const root = note?.parent?.parent;
+	const root = note?.parent?.parent?.parent;
 	if (!(note instanceof TFile) || !root || !isActivityNotePath(sourcePath.slice(root.path.length + 1))) return;
 	const rawMeta: unknown = app.metadataCache.getFileCache(note)?.frontmatter;
 	if (!rawMeta || typeof rawMeta !== 'object') return;

@@ -1,10 +1,13 @@
 import { MarkdownRenderChild, Platform, TFile } from 'obsidian';
-import { readLocalAssetState, readLocalDeck, readReviewState, recordReview } from '../study/local';
+import { readLocalDeck, readReviewState, recordReview } from '../study/local';
 import { FLASHCARDS_VIEW, FlashcardsView } from '../views/flashcards';
 import { PRACTICE_VIEW, PracticeView } from '../views/practice';
-import { readLocalMindmap, readLocalPractice, readLocalVideo } from '../study/local';
+import { readLocalMindmap, readLocalPractice, readLocalSlides, readLocalVideo } from '../study/local';
+import { readLocalHtmlSlides } from '../study/local';
 import { MINDMAP_VIEW, MindmapView } from '../views/mindmap';
-import { instanceFolder, showError } from '../storage/vault';
+import { SLIDES_VIEW, SlidesView } from '../views/slides';
+import { HTML_SLIDES_VIEW, HtmlSlidesView } from '../views/html-slides';
+import { showError } from '../storage/vault';
 import { backupDirectory } from '../storage/paths';
 import { downloadVideo } from '../storage/video';
 import { normalizeInstanceUrl } from '../api/client';
@@ -15,17 +18,19 @@ import { LEARNING_UI_VIEW, LearningUiView } from '../views/learning-ui';
 export function registerStudyTools(plugin: StrataLMSPlugin): void {
 	plugin.registerView(LEARNING_UI_VIEW, leaf => new LearningUiView(leaf));
 	plugin.registerMarkdownCodeBlockProcessor('stratalms-learning-ui', (source, el, ctx) => {
+		el.addClass('stratalms-activity-tool');
 		const htmlPath = ctx.sourcePath.replace(/\/index\.md$/, '/learning-ui.html');
 		const child = new MarkdownRenderChild(el);
 		ctx.addChild(child);
-		const details = Object.fromEntries(source.split(/\r?\n/).map(line => line.split(':').map(part => part.trim())));
-		const button = el.createEl('button', { text: 'Open styled content' });
+		const button = el.createEl('button', { text: 'Open styled content', cls: 'stratalms-activity-tool-button' });
 		child.registerDomEvent(button, 'click', () => {
 			button.disabled = true;
 			void (async () => {
 				let html = plugin.app.vault.getAbstractFileByPath(htmlPath);
-				if (!(html instanceof TFile) && details.course && details.activity && plugin.client.hasToken) {
-					const data = await plugin.client.activity(details.course, details.activity);
+				const note = plugin.app.vault.getAbstractFileByPath(ctx.sourcePath);
+				const meta = note instanceof TFile ? plugin.app.metadataCache.getFileCache(note)?.frontmatter : undefined;
+				if (!(html instanceof TFile) && meta?.course_id && meta.activity_id && plugin.client.hasToken) {
+					const data = await plugin.client.activity(String(meta.course_id), String(meta.activity_id));
 					if (typeof data.learning_ui_html === 'string' && data.learning_ui_html.trim()) {
 						await plugin.app.vault.create(htmlPath, data.learning_ui_html);
 						html = plugin.app.vault.getAbstractFileByPath(htmlPath);
@@ -36,29 +41,95 @@ export function registerStudyTools(plugin: StrataLMSPlugin): void {
 			})().catch(error => { showError(error); }).finally(() => { button.disabled = false; });
 		});
 	});
+	plugin.registerMarkdownCodeBlockProcessor('stratalms-inline-video', async (_source, el, ctx) => {
+		const note = plugin.app.vault.getAbstractFileByPath(ctx.sourcePath);
+		if (!(note instanceof TFile)) return;
+		try {
+			const meta = plugin.app.metadataCache.getFileCache(note)?.frontmatter;
+			const id = meta?.activity_id;
+			if (typeof id !== 'string' && typeof id !== 'number') throw new Error('Activity ID is missing from this note.');
+			const root = note.parent?.parent?.parent;
+			if (!root) throw new Error('Activity backup folder could not be found.');
+			const sourceFile = plugin.app.vault.getAbstractFileByPath(`${root.path}/Data/Activities/${id}.json`);
+			if (!(sourceFile instanceof TFile)) throw new Error('Saved activity JSON is missing.');
+			const data = JSON.parse(await plugin.app.vault.cachedRead(sourceFile)) as Record<string, unknown>;
+			if (typeof data.url !== 'string') throw new Error('No video URL was saved for this activity.');
+			const url = data.url;
+			if (url.startsWith('mux://')) {
+				const playbackId = url.slice('mux://'.length).split(/[?#]/)[0];
+				if (!playbackId || !/^[\w-]+$/.test(playbackId)) throw new Error('The Mux playback ID is invalid.');
+				const player = document.createElement('mux-player');
+				player.classList.add('stratalms-inline-mux-player');
+				el.appendChild(player);
+				player.setAttribute('playback-id', playbackId);
+				player.setAttribute('stream-type', 'on-demand');
+				player.setAttribute('metadata-video-title', String(meta?.title ?? 'StrataLMS activity'));
+				const scriptId = 'stratalms-mux-player-script';
+				if (!document.getElementById(scriptId)) {
+					const script = document.createElement('script');
+					script.id = scriptId;
+					script.src = 'https://cdn.jsdelivr.net/npm/@mux/mux-player@latest/dist/mux-player.js';
+					script.defer = true;
+					document.head.appendChild(script);
+				}
+			} else {
+				const embedUrl = youtubeEmbedUrl(url);
+				if (!embedUrl) throw new Error('This video URL cannot be embedded.');
+				el.createEl('iframe', { cls: 'stratalms-inline-video-frame', attr: { src: embedUrl, title: 'Activity video', allow: 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share', allowfullscreen: 'true', referrerpolicy: 'no-referrer' } });
+			}
+		} catch (error) { el.createEl('small', { text: error instanceof Error ? error.message : 'Could not render activity video.' }); }
+	});
 	plugin.registerView(MINDMAP_VIEW, leaf => new MindmapView(leaf));
+	plugin.registerView(SLIDES_VIEW, leaf => new SlidesView(leaf));
+	plugin.registerView(HTML_SLIDES_VIEW, leaf => new HtmlSlidesView(leaf));
 	plugin.registerView(PRACTICE_VIEW, leaf => new PracticeView(leaf));
 	plugin.registerView(FLASHCARDS_VIEW, leaf => new FlashcardsView(leaf));
 	plugin.registerMarkdownCodeBlockProcessor('stratalms-mindmap', async (_source, el, ctx) => {
+		el.addClass('stratalms-activity-tool');
 		try {
 			const map = await readLocalMindmap(plugin.app, ctx.sourcePath);
 			if (!map) { el.createEl('small', { text: 'No local mindmap available.' }); return; }
 			const child = new MarkdownRenderChild(el);
 			ctx.addChild(child);
-			const button = el.createEl('button', { text: 'Open mindmap' });
+			const button = el.createEl('button', { text: 'Open mindmap', cls: 'stratalms-activity-tool-button' });
 			child.registerDomEvent(button, 'click', () => {
-				const leaf = Platform.isDesktopApp ? plugin.app.workspace.openPopoutLeaf() : plugin.app.workspace.getLeaf('tab');
+				const leaf = plugin.app.workspace.getLeaf('tab');
 				void leaf.setViewState({ type: MINDMAP_VIEW, active: true, state: { sourcePath: ctx.sourcePath } }).catch(showError);
 			});
 		} catch { el.createEl('small', { text: 'Unable to read the local mindmap.' }); }
 	});
+	plugin.registerMarkdownCodeBlockProcessor('stratalms-slides', async (_source, el, ctx) => {
+		el.addClass('stratalms-activity-tool');
+		try {
+			const slides = await readLocalSlides(plugin.app, ctx.sourcePath);
+			const child = new MarkdownRenderChild(el);
+			ctx.addChild(child);
+			const button = el.createEl('button', { text: `Open slides (${slides.length})`, cls: 'stratalms-activity-tool-button' });
+			child.registerDomEvent(button, 'click', () => {
+				void plugin.app.workspace.getLeaf('tab').setViewState({ type: SLIDES_VIEW, active: true, state: { sourcePath: ctx.sourcePath } }).catch(showError);
+			});
+		} catch (error) { el.createEl('small', { text: error instanceof Error ? error.message : 'Could not load saved slides.' }); }
+	});
+	plugin.registerMarkdownCodeBlockProcessor('stratalms-html-slides', async (_source, el, ctx) => {
+		el.addClass('stratalms-activity-tool');
+		try {
+			const slides = await readLocalHtmlSlides(plugin.app, ctx.sourcePath);
+			const child = new MarkdownRenderChild(el);
+			ctx.addChild(child);
+			const button = el.createEl('button', { text: `Open HTML slides (${slides.length})`, cls: 'stratalms-activity-tool-button' });
+			child.registerDomEvent(button, 'click', () => {
+				void plugin.app.workspace.getLeaf('tab').setViewState({ type: HTML_SLIDES_VIEW, active: true, state: { sourcePath: ctx.sourcePath } }).catch(showError);
+			});
+		} catch (error) { el.createEl('small', { text: error instanceof Error ? error.message : 'Could not load HTML slides.' }); }
+	});
 	plugin.registerMarkdownCodeBlockProcessor('stratalms-practice', async (_source, el, ctx) => {
+		el.addClass('stratalms-activity-tool');
 		try {
 			const practice = await readLocalPractice(plugin.app, ctx.sourcePath);
 			if (!practice) { el.createEl('small', { text: 'No local practice questions available.' }); return; }
 			const child = new MarkdownRenderChild(el);
 			ctx.addChild(child);
-			const button = el.createEl('button', { text: `Practice questions (${practice.questions.length})` });
+			const button = el.createEl('button', { text: `Practice questions (${practice.questions.length})`, cls: 'stratalms-activity-tool-button' });
 			child.registerDomEvent(button, 'click', () => {
 				const leaf = Platform.isDesktopApp ? plugin.app.workspace.openPopoutLeaf() : plugin.app.workspace.getLeaf('tab');
 				void leaf.setViewState({ type: PRACTICE_VIEW, active: true, state: { sourcePath: ctx.sourcePath } }).catch(showError);
@@ -66,17 +137,20 @@ export function registerStudyTools(plugin: StrataLMSPlugin): void {
 		} catch { el.createEl('small', { text: 'Unable to read local practice questions.' }); }
 	});
 	plugin.registerMarkdownCodeBlockProcessor('stratalms-tools', async (_source, el, ctx) => {
+		el.addClass('stratalms-activity-tool');
 		try {
 			const deck = await readLocalDeck(plugin.app, ctx.sourcePath);
 			if (!deck) { el.createEl('small', { text: 'No flashcards were found in the saved ai_flashcards field.' }); return; }
 			const child = new MarkdownRenderChild(el);
 			ctx.addChild(child);
-			const button = el.createEl('button', { text: `Study flashcards (${deck.cards.length})` });
+			const button = el.createEl('button', { text: `Study flashcards (${deck.cards.length})`, cls: 'stratalms-activity-tool-button' });
 			child.registerDomEvent(button, 'click', () => {
 				void plugin.app.workspace.getLeaf('tab').setViewState({ type: FLASHCARDS_VIEW, active: true, state: { sourcePath: ctx.sourcePath } }).catch(showError);
 			});
 		} catch (error) { el.createEl('small', { text: error instanceof Error ? error.message : 'Could not render flashcards.' }); }
 	});
+	// Consume legacy image-control blocks so their old course/activity payload is never shown as code.
+	plugin.registerMarkdownCodeBlockProcessor('stratalms-assets', () => {});
 	plugin.registerMarkdownCodeBlockProcessor('stratalms-video', async (_source, el, ctx) => {
 		try {
 			const local = await readLocalVideo(plugin.app, ctx.sourcePath);
@@ -177,61 +251,15 @@ export function registerStudyTools(plugin: StrataLMSPlugin): void {
 			});
 		} catch { el.createEl('small', { text: 'Unable to read the local video details.' }); }
 	});
-	plugin.registerMarkdownCodeBlockProcessor('stratalms-assets', async (_source, el, ctx) => {
-		try {
-			const local = await readLocalAssetState(plugin.app, ctx.sourcePath);
-			if (!local) { el.createEl('small', { text: 'Image controls are available in imported activity notes.' }); return; }
-			const child = new MarkdownRenderChild(el);
-			ctx.addChild(child);
-			const status = el.createEl('small');
-			status.setText(local.failureCount
-				? `${local.failureCount} image download${local.failureCount === 1 ? '' : 's'} failed in the latest backup.`
-				: plugin.settings.autoDownloadImages ? 'No failed image downloads in the latest backup.' : 'Image downloads are disabled in settings.');
-			const expectedRoot = `${backupDirectory(plugin.settings.backupDirectory)}/${instanceFolder(local.instance)}/`;
-			const rootMatches = local.rootPath.startsWith(expectedRoot);
-			const instanceMatches = plugin.client.hasToken
-				&& normalizeInstanceUrl(plugin.settings.instanceUrl) === normalizeInstanceUrl(local.instance);
-			if (local.failureCount && plugin.settings.autoDownloadImages) {
-				if (!instanceMatches) status.appendText(' Sign in to the same instance to retry.');
-				else if (!rootMatches) status.appendText(' Restore this backup directory in settings to retry these images.');
-				else {
-					const retry = el.createEl('button', { text: 'Update course and retry images' });
-					child.registerDomEvent(retry, 'click', () => {
-						retry.disabled = true;
-						status.setText('Updating course and retrying failed image downloads…');
-						void plugin.backupCourse(local.courseId).then(async () => {
-							const next = await readLocalAssetState(plugin.app, ctx.sourcePath);
-							status.setText(next?.failureCount
-								? `${next.failureCount} image download${next.failureCount === 1 ? '' : 's'} still failed. See Data/backup-report.json.`
-								: 'Image download retry finished.');
-						}).catch(error => {
-							showError(error);
-							status.setText(error instanceof Error ? error.message : 'Image download retry failed.');
-						}).finally(() => { retry.disabled = false; });
-					});
-				}
-			}
-			if (local.downloadedCount && rootMatches && local.hasSourceJson) {
-				const remove = el.createEl('button', { text: `Remove ${local.downloadedCount} downloaded image${local.downloadedCount === 1 ? '' : 's'}` });
-				child.registerDomEvent(remove, 'click', () => {
-					remove.disabled = true;
-					status.setText('Removing downloaded images…');
-					void plugin.removeActivityImages(local.rootPath, local.courseId, local.activityId).then(result => {
-						status.setText(`Unlinked ${result.unlinked} image${result.unlinked === 1 ? '' : 's'}; moved ${result.trashed} file${result.trashed === 1 ? '' : 's'} to trash.`);
-						remove.remove();
-					}).catch(error => {
-						showError(error);
-						status.setText(error instanceof Error ? error.message : 'Could not remove downloaded images.');
-						remove.disabled = false;
-					});
-				});
-			} else if (local.downloadedCount && !local.hasSourceJson) {
-				status.appendText(' Preserve activity JSON to remove downloaded images safely.');
-			} else if (local.downloadedCount && !rootMatches) {
-				status.appendText(' Restore this backup directory in settings to manage these images.');
-			}
-		} catch { el.createEl('small', { text: 'Unable to read local image download status.' }); }
-	});
+}
+
+function youtubeEmbedUrl(raw: string): string | undefined {
+	try {
+		const url = new URL(raw);
+		let id = url.hostname.endsWith('youtu.be') ? url.pathname.slice(1) : url.searchParams.get('v') ?? '';
+		if (!id && url.pathname.startsWith('/embed/')) id = url.pathname.split('/')[2] ?? '';
+		return /^[\w-]{11}$/.test(id) ? `https://www.youtube-nocookie.com/embed/${id}` : undefined;
+	} catch { return undefined; }
 }
 
 async function setVideoDownloaded(plugin: StrataLMSPlugin, note: TFile, rootPath: string, courseId: string, activityId: string, downloaded: boolean, expectedSourceHash?: string): Promise<void> {
@@ -244,7 +272,7 @@ async function setVideoDownloaded(plugin: StrataLMSPlugin, note: TFile, rootPath
 		throw new Error('The course activity changed during the video download. Back up the course again.');
 	}
 	const headerUntouched = current.header_hash === await activityHeaderHash(await plugin.app.vault.cachedRead(note));
-		await plugin.app.fileManager.processFrontMatter(note, (frontmatter: Record<string, unknown>) => { frontmatter.video_downloaded = downloaded; });
+	await plugin.app.vault.process(note, content => updateVideoFrontmatter(content, downloaded));
 	const nextHeaderHash = headerUntouched ? await activityHeaderHash(await plugin.app.vault.cachedRead(note)) : current.header_hash;
 	await plugin.app.vault.process(file, content => {
 		const manifest = JSON.parse(content) as { course_id?: unknown; activities?: Record<string, { video_downloaded?: boolean; header_hash?: string; source_hash?: string; video_source_hash?: string }> };
@@ -258,4 +286,14 @@ async function setVideoDownloaded(plugin: StrataLMSPlugin, note: TFile, rootPath
 		if (headerUntouched && nextHeaderHash) entry.header_hash = nextHeaderHash;
 		return JSON.stringify(manifest, null, 2);
 	});
+}
+
+function updateVideoFrontmatter(content: string, downloaded: boolean): string {
+	const match = content.match(/^(---\r?\n)([\s\S]*?)(\r?\n---(?:\r?\n|$))/);
+	if (!match?.[1] || match[2] === undefined || !match[3]) throw new Error('Activity note frontmatter is missing. Reopen the note and try again.');
+	const line = `video_downloaded: ${downloaded}`;
+	const frontmatter = /^video_downloaded\s*:/m.test(match[2])
+		? match[2].replace(/^video_downloaded\s*:.*$/m, line)
+		: `${match[2]}\n${line}`;
+	return `${match[1]}${frontmatter}${match[3]}${content.slice(match[0].length)}`;
 }

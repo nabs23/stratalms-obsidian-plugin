@@ -181,7 +181,7 @@
       }
     ],
     "direction": "horizontal",
-    "width": 357.5
+    "width": 388.5
   },
   "left-ribbon": {
     "hiddenItems": {
@@ -197,8 +197,11 @@
   },
   "active": "403e8a6efcf72b37",
   "lastOpenFiles": [
+    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/Assets/Videos",
     "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/02 - The Accounting Equation, Accounts, and Journals/index.md",
     "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/01 - Business-Client Requirements and Accounting Vocabulary/index.md",
+    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/03 - Accounting Foundations Knowledge Check/index.md",
+    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/04 - Debits, Credits, and Account Balances/index.md",
     "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/Data/backup-report.json",
     "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/Course.md",
     "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/Unit.md",
@@ -212,10 +215,8 @@
     "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/05 - Recording and Posting a Balanced Transaction",
     "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/Data/Activities/20085.json",
     "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/04 - Debits, Credits, and Account Balances/learning-ui.html",
-    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/04 - Debits, Credits, and Account Balances/index.md",
     "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/04 - Debits, Credits, and Account Balances",
     "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/Data/Activities/20084.json",
-    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/03 - Accounting Foundations Knowledge Check/index.md",
     "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/Assets/d2c380610427-055226b79a01.png",
     "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/Assets/e269d9162825-ebe60bd1cc96.png",
     "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/Assets/b932c64c34ce-127b3b3e9f99.png",
