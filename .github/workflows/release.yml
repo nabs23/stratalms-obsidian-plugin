@@ -34,12 +34,24 @@ jobs:
               run: |
                   [ -f styles.css ] && echo "exists=true" >> "$GITHUB_OUTPUT" || echo "exists=false" >> "$GITHUB_OUTPUT"
 
+            - name: Package sample vault template
+              run: |
+                  stage="${RUNNER_TEMP}/stratalms-sample-vault"
+                  plugin_dir="$stage/.obsidian/plugins/stratalms"
+                  mkdir -p "$plugin_dir"
+                  cp sample-vault/Welcome.md "$stage/Welcome.md"
+                  cp sample-vault/.obsidian/community-plugins.json "$stage/.obsidian/community-plugins.json"
+                  cp main.js manifest.json "$plugin_dir/"
+                  if [ -f styles.css ]; then cp styles.css "$plugin_dir/styles.css"; fi
+                  (cd "$stage" && zip -qr "$GITHUB_WORKSPACE/stratalms-sample-vault.zip" .)
+
             - name: Attest build provenance
               if: github.event.repository.visibility == 'public'
               uses: actions/attest@v4
               with:
                   subject-path: |
                       main.js
+                      stratalms-sample-vault.zip
                       ${{ steps.styles.outputs.exists == 'true' && 'styles.css' || '' }}
 
             - name: Create release
@@ -51,4 +63,5 @@ jobs:
                   gh release create "$tag" \
                     --title="$tag" \
                     --draft \
-                    main.js manifest.json ${{ steps.styles.outputs.exists == 'true' && 'styles.css' || '' }}
+                    main.js manifest.json ${{ steps.styles.outputs.exists == 'true' && 'styles.css' || '' }} \
+                    stratalms-sample-vault.zip

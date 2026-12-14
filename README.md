@@ -54,3 +54,5 @@ Question and option IDs may be strings or integers and are stored as strings. Th
 ## Develop and test
 
 Run `npm install`, then `npm run build`, `npm run lint`, and `npm test`. For watch mode run `npm run dev`. The build copies the plugin files to the included sample vault. Open `sample-vault/` in Obsidian and enable **StrataLMS** under **Settings → Community plugins**.
+
+Each GitHub release also includes `stratalms-sample-vault.zip`, a clean vault template with that release's built plugin installed and enabled. Extract it and open the extracted folder in Obsidian.
