@@ -2,6 +2,8 @@
 
 Back up courses from your StrataLMS instance into your Obsidian vault. The Markdown files can be read with the plugin disabled.
 
+This integration is for people who already have an authorized StrataLMS account and access to an instance. It does not provide an account or grant access to courses; availability and permissions are managed by your StrataLMS organization. Use only an instance and account you are authorized to access.
+
 ## Back up and read a course
 
 1. Select **Open course browser** in the command palette or select the **Open StrataLMS** ribbon icon. Enter your instance URL, email, and password, then select **Connect to StrataLMS**.
