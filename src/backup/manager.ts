@@ -6,7 +6,7 @@ import type { BackupManifest, BackupProgress, BackupResult, UpdatePreview } from
 import type { StrataLMSClient } from '../api/client';
 import { activityLink, resolveActivityPath } from './activity-path';
 import { hashText, mergeActivityHeader, mergeCourseHeader, mergeGeneratedNote } from './merge';
-import { activityMarkdown, addDownloadedVideoEmbed, courseMarkdown, unitMarkdown } from '../converters/notes';
+import { activityMarkdown, addDownloadedVideoEmbed, courseMarkdown, removeDownloadedVideoEmbed, unitMarkdown } from '../converters/notes';
 import { markdownLabel, remoteImageEmbedsAsLinks } from '../converters/markdown';
 import { textValue } from '../converters/activity';
 import { normalizeAssessmentQuestions } from '../api/assessment';
@@ -354,7 +354,8 @@ export class BackupManager {
 						if (preview) preview.changes.push({ action: 'Move', path: old.path, detail: path });
 						else await this.store.move(oldPath, `${root}/${path}`);
 					}
-					const merged = await mergeGeneratedNote(existing, generated, old, sourceHash);
+					const merged = await mergeGeneratedNote(existing, generated, old, sourceHash,
+						old?.video_downloaded ? text => removeDownloadedVideoEmbed(text, id) : undefined);
 					if (preview && staleVideo) preview.warnings.push(merged.conflict
 						? `Activity ${id}: the cached video is outdated; a local note conflict prevents automatic replacement.`
 						: `Activity ${id}: downloaded video is outdated and will be archived.`);

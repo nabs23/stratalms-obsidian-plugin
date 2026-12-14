@@ -12,7 +12,7 @@ const { cleanupAbandonedVideoDownloads, downloadVideo } = await jiti.import('../
 function makeVault() {
 	const files = new Map();
 	const contents = new Map();
-	return {
+	const vault = {
 		files,
 		contents,
 		getAbstractFileByPath: path => files.get(path) ?? null,
@@ -51,6 +51,17 @@ function makeVault() {
 		},
 		async delete(file) { files.delete(file.path); contents.delete(file.path); },
 	};
+	vault.adapter = {
+		list: async folder => ({
+			files: [...files.keys()].filter(path => path.slice(0, path.lastIndexOf('/')) === folder && files.get(path) instanceof TFile),
+		}),
+		exists: async path => files.has(path),
+		writeBinary: (path, data) => vault.createBinary(path, data),
+		appendBinary: (path, data) => vault.appendBinary(files.get(path), data),
+		rename: (path, destination) => vault.rename(files.get(path), destination),
+		remove: path => vault.delete(files.get(path)),
+	};
+	return vault;
 }
 
 const mp4 = Uint8Array.from([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d, 1, 2, 3, 4]);
@@ -73,8 +84,7 @@ test('streams MP4 chunks to a temporary vault file and renames only after verifi
 	global.window = { fetch: global.fetch };
 	const vault = makeVault();
 	const progress = [];
-	const fileManager = { trashFile: file => vault.delete(file) };
-	const result = await downloadVideo(vault, fileManager, 'https://stream.example/video.mp4?token=signed', 'Library/Biology/Assets/Videos/9.mp4', '9', undefined, (received, total) => progress.push([received, total]));
+	const result = await downloadVideo(vault, 'https://stream.example/video.mp4?token=signed', 'Library/Biology/Assets/Videos/9.mp4', '9', undefined, (received, total) => progress.push([received, total]));
 	assert.equal(requested.url, 'https://stream.example/video.mp4?token=signed');
 	assert.deepEqual(Object.keys(requested.options), ['signal']);
 	assert.equal('headers' in requested.options, false, 'the StrataLMS bearer token is not forwarded to the media host');
@@ -82,7 +92,7 @@ test('streams MP4 chunks to a temporary vault file and renames only after verifi
 	assert.deepEqual([...vault.contents.get(result.path)], [...mp4]);
 	assert.deepEqual(progress, [[7, mp4.length], [mp4.length, mp4.length]]);
 	assert.deepEqual([...vault.files.keys()].filter(path => path.endsWith('.part')), []);
-	assert.deepEqual(await downloadVideo(vault, fileManager, 'https://stream.example/ignored.mp4', result.path, '9'), { ...result, reused: true });
+	assert.deepEqual(await downloadVideo(vault, 'https://stream.example/ignored.mp4', result.path, '9'), { ...result, reused: true });
 });
 
 test('removes partial files when an HTTP response, byte count, or MP4 signature is invalid', async t => {
@@ -97,7 +107,7 @@ test('removes partial files when an HTTP response, byte count, or MP4 signature 
 		global.fetch = async () => response;
 		global.window = { fetch: global.fetch };
 		const vault = makeVault();
-		await assert.rejects(downloadVideo(vault, { trashFile: file => vault.delete(file) }, 'https://stream.example/video.mp4', 'Library/Biology/Assets/Videos/9.mp4', '9'));
+		await assert.rejects(downloadVideo(vault, 'https://stream.example/video.mp4', 'Library/Biology/Assets/Videos/9.mp4', '9'));
 		assert.deepEqual([...vault.files.keys()].filter(path => path.endsWith('.part')), []);
 		assert.equal(vault.getAbstractFileByPath('Library/Biology/Assets/Videos/9.mp4'), null);
 	}
@@ -113,31 +123,29 @@ test('removes a partial vault file when a video download is cancelled', async t 
 	global.window = { fetch: global.fetch };
 	const vault = makeVault();
 	const controller = new AbortController();
-	await assert.rejects(downloadVideo(vault, { trashFile: file => vault.delete(file) }, 'https://stream.example/video.mp4', 'Library/Biology/Assets/Videos/9.mp4', '9', controller.signal, () => controller.abort()), /cancelled/i);
+	await assert.rejects(downloadVideo(vault, 'https://stream.example/video.mp4', 'Library/Biology/Assets/Videos/9.mp4', '9', controller.signal, () => controller.abort()), /cancelled/i);
 	assert.deepEqual([...vault.files.keys()].filter(path => path.endsWith('.part')), []);
 	assert.equal(vault.getAbstractFileByPath('Library/Biology/Assets/Videos/9.mp4'), null);
 });
 
-test('retries moving plugin temporary files to trash after a cleanup error', async t => {
-	const originalFetch = global.fetch;
+test('identifies a chunk write failure and removes the partial video', async t => {
 	const originalWindow = global.window;
-	t.after(() => { global.fetch = originalFetch; global.window = originalWindow; });
-	global.fetch = async () => new Response(new Uint8Array(16), { status: 200, headers: { 'content-type': 'video/mp4' } });
-	global.window = { fetch: global.fetch };
+	t.after(() => { global.window = originalWindow; });
+	global.window = { fetch: async () => new Response(mp4, { headers: { 'content-type': 'video/mp4' } }) };
 	const vault = makeVault();
-	let attempts = 0;
-	const fileManager = { trashFile: async file => {
-		if (++attempts === 1) throw new Error('Transient trash failure');
-		await vault.delete(file);
-	} };
-	await assert.rejects(downloadVideo(vault, fileManager,
-		'https://stream.example/video.mp4', 'Library/Biology/Assets/Videos/9.mp4', '9'), /valid MP4/);
-	assert.equal(attempts, 2);
+	const cause = new TypeError("Cannot read properties of null (reading 'saving')");
+	vault.adapter.appendBinary = async () => { throw cause; };
+
+	await assert.rejects(downloadVideo(vault, 'https://stream.example/video.mp4',
+		'Library/Biology/Assets/Videos/9.mp4', '9'), error => {
+		assert.match(error.message, /could not write video data to the temporary file/);
+		assert.equal(error.cause, cause);
+		return true;
+	});
 	assert.deepEqual([...vault.files.keys()].filter(path => path.endsWith('.part')), []);
-	assert.equal(vault.getAbstractFileByPath('Library/Biology/Assets/Videos/9.mp4'), null);
 });
 
-test('trashes an abandoned partial from a previously interrupted download before retrying', async t => {
+test('removes an abandoned partial from a previously interrupted download before retrying', async t => {
 	const originalFetch = global.fetch;
 	const originalWindow = global.window;
 	t.after(() => { global.fetch = originalFetch; global.window = originalWindow; });
@@ -148,7 +156,7 @@ test('trashes an abandoned partial from a previously interrupted download before
 	const abandoned = '.9-550e8400-e29b-41d4-a716-446655440000.mp4.part';
 	const abandonedPath = `Library/Biology/Assets/Videos/${abandoned}`;
 	const partial = await vault.createBinary(abandonedPath, Uint8Array.from([0, 1]).buffer);
-	const result = await downloadVideo(vault, { trashFile: file => vault.delete(file) }, 'https://stream.example/video.mp4',
+	const result = await downloadVideo(vault, 'https://stream.example/video.mp4',
 		'Library/Biology/Assets/Videos/9.mp4', '9');
 	assert.equal(result.reused, false);
 	assert.equal(vault.getAbstractFileByPath(abandonedPath), null);
@@ -156,7 +164,7 @@ test('trashes an abandoned partial from a previously interrupted download before
 	assert.equal(partial.path, abandonedPath);
 });
 
-test('startup cleanup only trashes plugin partials under the configured backup tree', async () => {
+test('startup cleanup only removes plugin partials under the configured backup tree', async () => {
 	const vault = makeVault();
 	for (const path of ['Library', 'Library/school', 'Library/school/Course', 'Library/school/Course/Assets', 'Library/school/Course/Assets/Videos']) await vault.createFolder(path);
 	const videoFolder = 'Library/school/Course/Assets/Videos';
@@ -164,7 +172,7 @@ test('startup cleanup only trashes plugin partials under the configured backup t
 	const unrelatedPath = videoFolder + '/my-notes.mp4.part';
 	await vault.createBinary(partialPath, Uint8Array.from([1]).buffer);
 	await vault.createBinary(unrelatedPath, Uint8Array.from([2]).buffer);
-	const failures = await cleanupAbandonedVideoDownloads(vault, { trashFile: file => vault.delete(file) }, 'Library');
+	const failures = await cleanupAbandonedVideoDownloads(vault, 'Library');
 	assert.deepEqual(failures, []);
 	assert.equal(vault.getAbstractFileByPath(partialPath), null);
 	assert.ok(vault.getAbstractFileByPath(unrelatedPath));

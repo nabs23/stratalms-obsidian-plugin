@@ -32,7 +32,10 @@ export function activityMarkdown(instance: string, root: string, unitRoot: strin
 	const launchers: string[] = [];
 	if (type === 'ARTICLE') launchers.push('```stratalms-learning-ui\n```');
 	const videoUrl = typeof data.url === 'string' && (data.url.startsWith('mux://') || /(?:youtube\.com|youtu\.be)/i.test(data.url)) ? data.url : undefined;
-	if (videoUrl) body = `\`\`\`stratalms-inline-video\n\`\`\`\n\n${body}`;
+	const articleVideo: string[] = [];
+	if (videoUrl) articleVideo.push('```stratalms-inline-video\n```');
+	if ((preserveJson && hasVideo) || videoDownloaded) articleVideo.push('```stratalms-video\n```');
+	if (articleVideo.length) body = [...articleVideo, body].join('\n\n');
 	if (normalizeDeck(data.ai_flashcards).length) {
 		launchers.push('```stratalms-tools\n```');
 	}
@@ -42,7 +45,6 @@ export function activityMarkdown(instance: string, root: string, unitRoot: strin
 	const selfCheckQuestions = normalizePractice(data.self_check_questions);
 	const questionBank = normalizePractice(data.assessment_question_bank);
 	if (preserveJson && (selfCheckQuestions.length || questionBank.length)) launchers.push('```stratalms-practice\n```');
-	if (preserveJson && hasVideo) launchers.push('```stratalms-video\n```');
 	if (launchers.length) body = `## Activity tools\n\n${launchers.join('\n\n')}\n\n---\n\n${body}`;
 	const toolProperties = type === 'ARTICLE'
 		? `has_video: ${hasVideo}\nvideo_downloaded: ${videoDownloaded}\nhas_flashcards: ${normalizeDeck(data.ai_flashcards).length > 0}\nhas_mindmap: ${!!normalizeMindmap(data.mindmap)}\n`
@@ -59,4 +61,13 @@ export function addDownloadedVideoEmbed(markdown: string, activityId: string): s
 	const videoBlock = markdown.match(/```stratalms-video[^\n]*\n[\s\S]*?```/);
 	if (videoBlock) return markdown.replace(videoBlock[0], `${embed}\n\n${videoBlock[0]}`);
 	return markdown.replace('<!-- stratalms:content:end -->', `${embed}${controls}\n\n<!-- stratalms:content:end -->`);
+}
+
+export function removeDownloadedVideoEmbed(markdown: string, activityId: string): string {
+	if (!/^[\w-]+$/.test(activityId)) return markdown;
+	const embed = new RegExp(
+		`^<!-- stratalms:video:start -->\\r?\\n!\\[\\[(?:\\.\\./){1,2}Assets/Videos/${activityId}\\.mp4\\]\\]\\r?\\n<!-- stratalms:video:end -->\\r?\\n\\r?\\n`,
+		'm',
+	);
+	return markdown.replace(embed, '');
 }

@@ -42,8 +42,8 @@ export default class StrataLMSPlugin extends Plugin {
 		let unloading = false;
 		this.app.workspace.onLayoutReady(() => {
 			if (unloading) return;
-			void cleanupAbandonedVideoDownloads(this.app.vault, this.app.fileManager, this.settings.backupDirectory)
-				.then(paths => { if (paths.length) showError(new Error(`Could not move incomplete video files to trash: ${paths.join(', ')}`)); })
+			void cleanupAbandonedVideoDownloads(this.app.vault, this.settings.backupDirectory)
+				.then(paths => { if (paths.length) showError(new Error(`Could not remove incomplete video files: ${paths.join(', ')}`)); })
 				.catch(showError);
 		});
 		this.register(() => { unloading = true; this.cancelActiveOperation(); });

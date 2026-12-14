@@ -13,7 +13,7 @@ function region(note: string) {
 	return { from, after, text: note.slice(from, after) };
 }
 
-export async function mergeGeneratedNote(existing: string | null, generated: string, previous: Entry | undefined, sourceHash?: string) {
+export async function mergeGeneratedNote(existing: string | null, generated: string, previous: Entry | undefined, sourceHash?: string, removeManagedEmbed?: (text: string) => string) {
 	const incoming = region(generated);
 	if (!incoming) throw new Error('The imported content contains ambiguous StrataLMS markers.');
 	const generatedHash = await hashText(incoming.text);
@@ -27,6 +27,7 @@ export async function mergeGeneratedNote(existing: string | null, generated: str
 	}
 	const untouched = local && (baseline
 		? baseline === await hashText(local.text)
+			|| (removeManagedEmbed && baseline === await hashText(removeManagedEmbed(local.text)))
 		: previous?.local_hash === await hashText(existing));
 	if (!local || !untouched) return { content: existing, generatedHash: baseline, conflict: true };
 	return {

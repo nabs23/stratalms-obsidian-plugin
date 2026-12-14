@@ -12,6 +12,7 @@ import { backupDirectory } from '../storage/paths';
 import { downloadVideo } from '../storage/video';
 import { normalizeInstanceUrl } from '../api/client';
 import { activityHeaderHash } from '../backup/merge';
+import { addDownloadedVideoEmbed, removeDownloadedVideoEmbed } from '../converters/notes';
 import type StrataLMSPlugin from '../main';
 import { LEARNING_UI_VIEW, LearningUiView } from '../views/learning-ui';
 
@@ -48,6 +49,11 @@ export function registerStudyTools(plugin: StrataLMSPlugin): void {
 			const meta = plugin.app.metadataCache.getFileCache(note)?.frontmatter;
 			const id = meta?.activity_id;
 			if (typeof id !== 'string' && typeof id !== 'number') throw new Error('Activity ID is missing from this note.');
+			const local = await readLocalVideo(plugin.app, ctx.sourcePath);
+			if (local?.videoFile && !local.videoStale) {
+				const markdown = await plugin.app.vault.cachedRead(note);
+				if (removeDownloadedVideoEmbed(markdown, local.activityId) !== markdown) return;
+			}
 			const root = note.parent?.parent?.parent;
 			if (!root) throw new Error('Activity backup folder could not be found.');
 			const sourceFile = plugin.app.vault.getAbstractFileByPath(`${root.path}/Data/Activities/${id}.json`);
@@ -161,7 +167,6 @@ export function registerStudyTools(plugin: StrataLMSPlugin): void {
 			const controls = el.createDiv();
 			let controller: AbortController | undefined;
 			child.register(() => controller?.abort());
-			const embed = `![[../Assets/Videos/${local.activityId}.mp4]]`;
 			if (local.videoFile) {
 				status.setText(local.videoStale
 					? `Outdated video cached (${Math.ceil((local.videoFile.stat.size ?? 0) / 1024 / 1024)} MB).`
@@ -191,6 +196,7 @@ export function registerStudyTools(plugin: StrataLMSPlugin): void {
 				return;
 			}
 			let readyUrl: string | undefined;
+			let failureStage: 'availability' | 'download' | 'save' = 'availability';
 			const check = controls.createEl('button', { text: plugin.client.hasToken ? 'Check video availability' : 'Connect to download video' });
 			if (!plugin.client.hasToken || normalizeInstanceUrl(plugin.settings.instanceUrl) !== normalizeInstanceUrl(local.instance)) {
 						status.setText('Sign in to the connected instance to check video availability.');
@@ -202,6 +208,7 @@ export function registerStudyTools(plugin: StrataLMSPlugin): void {
 				void (async () => {
 					try {
 						if (!readyUrl) {
+							failureStage = 'availability';
 							const result = await plugin.client.videoStatus(local.courseId, local.activityId);
 						if (result.status === 'preparing') { status.setText('The video is still preparing. Check again later.'); return; }
 						if (result.status === 'unavailable') { status.setText('This article video is unavailable for download.'); return; }
@@ -211,6 +218,7 @@ export function registerStudyTools(plugin: StrataLMSPlugin): void {
 						return;
 						}
 						check.setText('Downloading video…');
+						failureStage = 'download';
 						controller = new AbortController();
 						const cancel = controls.createEl('button', { text: 'Cancel download' });
 						child.registerDomEvent(cancel, 'click', () => controller?.abort());
@@ -223,13 +231,11 @@ export function registerStudyTools(plugin: StrataLMSPlugin): void {
 							operationSignal.addEventListener('abort', abortDownload, { once: true });
 							try {
 								if (operationSignal.aborted) abortDownload();
-								const download = await downloadVideo(plugin.app.vault, plugin.app.fileManager, readyUrl!, current.videoPath, current.activityId, controller!.signal, (received, total) => {
+								const download = await downloadVideo(plugin.app.vault, readyUrl!, current.videoPath, current.activityId, controller!.signal, (received, total) => {
 									check.setText(total ? `Downloading video (${Math.floor(received / total * 100)}%)` : `Downloading video (${Math.ceil(received / 1024 / 1024)} MB)`);
 								});
-								await plugin.app.vault.process(current.note, content => {
-									if (content.includes('<!-- stratalms:video:start -->')) return content;
-									return content.replace(/```stratalms-video[^\n]*\n[\s\S]*?```/, match => `<!-- stratalms:video:start -->\n${embed}\n<!-- stratalms:video:end -->\n\n${match}`);
-								});
+								failureStage = 'save';
+								await plugin.app.vault.process(current.note, content => addDownloadedVideoEmbed(content, current.activityId));
 								await setVideoDownloaded(plugin, current.note, current.rootPath, current.courseId, current.activityId, true, local.sourceHash);
 								return download;
 							} finally {
@@ -240,17 +246,27 @@ export function registerStudyTools(plugin: StrataLMSPlugin): void {
 						check.remove();
 					} catch (error) {
 						if (!plugin.client.hasToken) await plugin.clearExpiredSession();
-						showError(error);
-						status.setText(error instanceof Error ? error.message : 'Video download failed.');
-						check.setText('Retry video download');
+						const message = videoFailureMessage(error, failureStage);
+						showError(new Error(message));
+						status.setText(message);
+						check.setText(failureStage === 'availability' ? 'Retry availability check' : failureStage === 'save' ? 'Retry saving video' : 'Retry video download');
 					} finally {
 						controls.querySelectorAll('button').forEach(button => { if (button.textContent === 'Cancel download') button.remove(); });
 						check.disabled = false;
 					}
 				})();
 			});
-		} catch { el.createEl('small', { text: 'Unable to read the local video details.' }); }
+		} catch (error) { el.createEl('small', { text: error instanceof Error ? error.message : 'Unable to read the local video details.' }); }
 	});
+}
+
+function videoFailureMessage(error: unknown, stage: 'availability' | 'download' | 'save'): string {
+	const message = error instanceof Error ? error.message : 'Unknown error.';
+	if (stage === 'save' && /Cannot read properties of null \(reading ['"]saving['"]\)/i.test(message)) {
+		return 'The video downloaded, but Obsidian could not save the activity note or backup manifest. Retry saving video to reuse the downloaded file.';
+	}
+	const label = stage === 'availability' ? 'Video availability check failed' : stage === 'download' ? 'Video download failed' : 'The video downloaded, but saving it to the activity backup failed';
+	return `${label}: ${message}`;
 }
 
 function youtubeEmbedUrl(raw: string): string | undefined {
