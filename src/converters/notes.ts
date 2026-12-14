@@ -30,15 +30,22 @@ export function activityMarkdown(instance: string, root: string, unitRoot: strin
 	const type = (activity.type ?? textValue(data, 'type') ?? 'UNKNOWN').toUpperCase();
 	const hasVideo = type === 'ARTICLE' && (hasArticleVideo(data) || videoDownloaded);
 	let body = activityBody(data, instance, type);
-	if (preserveJson && normalizeDeck(data.ai_flashcards).length) {
-		body += '\n\n```stratalms-tools\ncourse: ' + course.id + '\nactivity: ' + activity.id + '\n```';
+	const launchers: string[] = [];
+	if (type === 'ARTICLE') launchers.push('```stratalms-learning-ui\ncourse: ' + course.id + '\nactivity: ' + activity.id + '\n```');
+	const video = typeof data.url === 'string' && (data.url.startsWith('mux://') || /(?:youtube\.com|youtu\.be)/i.test(data.url))
+		? (data.url.startsWith('mux://') ? `https://stream.mux.com/${encodeURIComponent(data.url.slice(6).split(/[?#]/)[0] ?? '')}.m3u8` : data.url)
+		: undefined;
+	if (video && !videoDownloaded) body = `![](<${video}>)\n\n${body}`;
+	if (normalizeDeck(data.ai_flashcards).length) {
+		launchers.push('```stratalms-tools\ncourse: ' + course.id + '\nactivity: ' + activity.id + '\n```');
 	}
-	if (preserveJson && normalizeMindmap(data.mindmap)) body += '\n\n```stratalms-mindmap\ncourse: ' + course.id + '\nactivity: ' + activity.id + '\n```';
+	if (preserveJson && normalizeMindmap(data.mindmap)) launchers.push('```stratalms-mindmap\ncourse: ' + course.id + '\nactivity: ' + activity.id + '\n```');
 	const selfCheckQuestions = normalizePractice(data.self_check_questions);
 	const questionBank = normalizePractice(data.assessment_question_bank);
-	if (preserveJson && (selfCheckQuestions.length || questionBank.length)) body += '\n\n```stratalms-practice\ncourse: ' + course.id + '\nactivity: ' + activity.id + '\n```';
-	if (preserveJson && hasVideo) body += '\n\n```stratalms-video\ncourse: ' + course.id + '\nactivity: ' + activity.id + '\n```';
-	if (hasActivityImageReferences(data)) body += '\n\n```stratalms-assets\ncourse: ' + course.id + '\nactivity: ' + activity.id + '\n```';
+	if (preserveJson && (selfCheckQuestions.length || questionBank.length)) launchers.push('```stratalms-practice\ncourse: ' + course.id + '\nactivity: ' + activity.id + '\n```');
+	if (preserveJson && hasVideo) launchers.push('```stratalms-video\ncourse: ' + course.id + '\nactivity: ' + activity.id + '\n```');
+	if (hasActivityImageReferences(data)) launchers.push('```stratalms-assets\ncourse: ' + course.id + '\nactivity: ' + activity.id + '\n```');
+	if (launchers.length) body = `## Activity tools\n\n${launchers.join('\n\n')}\n\n---\n\n${body}`;
 	const toolProperties = type === 'ARTICLE'
 		? `has_video: ${hasVideo}\nvideo_downloaded: ${videoDownloaded}\nhas_flashcards: ${normalizeDeck(data.ai_flashcards).length > 0}\nhas_mindmap: ${!!normalizeMindmap(data.mindmap)}\n`
 		: '';
@@ -47,7 +54,7 @@ export function activityMarkdown(instance: string, root: string, unitRoot: strin
 
 export function addDownloadedVideoEmbed(markdown: string, activityId: string): string {
 	if (!/^[\w-]+$/.test(activityId)) return markdown;
-	const embed = `<!-- stratalms:video:start -->\n![[../Assets/Videos/${activityId}.mp4]]\n<!-- stratalms:video:end -->`;
+	const embed = `<!-- stratalms:video:start -->\n![[../../Assets/Videos/${activityId}.mp4]]\n<!-- stratalms:video:end -->`;
 	if (markdown.includes('<!-- stratalms:video:start -->')) return markdown;
 	const fence = String.fromCharCode(96).repeat(3);
 	const controls = `\n\n${fence}stratalms-video\nactivity: ${activityId}\n${fence}`;

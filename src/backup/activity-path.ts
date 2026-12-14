@@ -13,7 +13,7 @@ export async function resolveActivityPath(store: VaultStore, root: string, prefe
 		const owner = owners.get(candidate.toLowerCase());
 		if (owner === undefined || owner === id) {
 			if (candidate === previous) return candidate;
-			const existing = await store.read(`${root}/${candidate}`);
+		const existing = await store.read(`${root}/${candidate}/index.md`);
 			if (existing === null) return candidate;
 			// Recover a rename completed before the manifest checkpoint.
 			const frontmatter = existing.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/)?.[1];
@@ -21,6 +21,6 @@ export async function resolveActivityPath(store: VaultStore, root: string, prefe
 				&& (!previous || await store.read(`${root}/${previous}`) === null)) return candidate;
 		}
 		const suffix = index === 1 ? id : `${id}-${index}`;
-		candidate = `${preferred.slice(0, -3)} (${suffix}).md`;
+			candidate = `${preferred.slice(0, -3)} (${suffix})/index.md`;
 	}
 }

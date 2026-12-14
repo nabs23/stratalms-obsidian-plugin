@@ -40,6 +40,6 @@ export function backupDirectory(value: string): string {
 export function isActivityNotePath(value: unknown): value is string {
 	if (typeof value !== 'string') return false;
 	const parts = value.split('/');
-	return parts.length === 2 && parts.every(part => validComponent(part) && /^\d+ - .+/.test(part))
-		&& value.endsWith('.md');
+	return parts.length === 3 && parts.slice(0, 2).every(part => validComponent(part) && /^\d+ - .+/.test(part))
+		&& parts[2] === 'index.md';
 }

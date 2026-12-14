@@ -13,12 +13,12 @@
             "state": {
               "type": "markdown",
               "state": {
-                "file": "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/02 - The Accounting Equation, Accounts, and Journals.md",
+                "file": "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/01 - Business-Client Requirements and Accounting Vocabulary/index.md",
                 "mode": "preview",
                 "source": false
               },
               "icon": "lucide-file",
-              "title": "02 - The Accounting Equation, Accounts, and Journals"
+              "title": "index"
             }
           }
         ]
@@ -157,6 +157,7 @@
             "state": {
               "type": "outline",
               "state": {
+                "file": "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/01 - Business-Client Requirements and Accounting Vocabulary/index.md",
                 "followCursor": false,
                 "showSearch": false,
                 "searchQuery": ""
@@ -184,21 +185,53 @@
   },
   "left-ribbon": {
     "hiddenItems": {
+      "stratalms:Open StrataLMS": false,
       "switcher:Open quick switcher": false,
       "graph:Open graph view": false,
       "canvas:Create new canvas": false,
       "daily-notes:Open today's daily note": false,
       "templates:Insert template": false,
       "command-palette:Open command palette": false,
-      "bases:Create new base": false,
-      "stratalms:Open StrataLMS": false
+      "bases:Create new base": false
     }
   },
   "active": "403e8a6efcf72b37",
   "lastOpenFiles": [
-    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/01 - Business-Client Requirements and Accounting Vocabulary.md",
-    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/Unit.md",
+    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/02 - The Accounting Equation, Accounts, and Journals/index.md",
+    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/01 - Business-Client Requirements and Accounting Vocabulary/index.md",
+    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/Data/backup-report.json",
     "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/Course.md",
+    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/Unit.md",
+    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/07 - Accounting Foundations Comprehensive Assessment/index.md",
+    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/07 - Accounting Foundations Comprehensive Assessment",
+    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/Data/Activities/20087.json",
+    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/06 - Journal and Posting Practice/index.md",
+    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/06 - Journal and Posting Practice",
+    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/Data/Activities/20086.json",
+    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/05 - Recording and Posting a Balanced Transaction/index.md",
+    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/05 - Recording and Posting a Balanced Transaction",
+    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/Data/Activities/20085.json",
+    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/04 - Debits, Credits, and Account Balances/learning-ui.html",
+    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/04 - Debits, Credits, and Account Balances/index.md",
+    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/04 - Debits, Credits, and Account Balances",
+    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/Data/Activities/20084.json",
+    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/03 - Accounting Foundations Knowledge Check/index.md",
+    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/Assets/d2c380610427-055226b79a01.png",
+    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/Assets/e269d9162825-ebe60bd1cc96.png",
+    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/Assets/b932c64c34ce-127b3b3e9f99.png",
+    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/Assets/8cff6c960011-86d50cb3ff3d.png",
+    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/Assets/64914d8064d7-c4e083a083c0.png",
+    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/Assets/ba3666e400c4-722c78ee6216.png",
+    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/Assets/541171ce5a04-8cc3ac12c1f6.png",
+    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/Assets/de90d79ddc0f-1c2426b915a4.png",
+    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/01 - Business-Client Requirements and Accounting Vocabulary.md",
+    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/07 - Accounting Foundations Comprehensive Assessment.md",
+    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/06 - Journal and Posting Practice.md",
+    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/05 - Recording and Posting a Balanced Transaction.md",
+    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/04 - Debits, Credits, and Account Balances.md",
+    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/03 - Accounting Foundations Knowledge Check.md",
+    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/02 - The Accounting Equation, Accounts, and Journals.md",
+    "Welcome.md",
     "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/04 - Preference Share Dividends and Special Equity Changes/01 - Preference Share Dividend Allocations.md",
     "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/04 - Preference Share Dividends and Special Equity Changes/04 - Advanced Dividend and Equity Topics Assessment.md",
     "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/04 - Preference Share Dividends and Special Equity Changes/03 - Share Splits and Reverse Splits.md",
@@ -206,31 +239,6 @@
     "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/03 - Principles of Accounting for Dividends/Unit.md",
     "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/Course.md",
     "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/04 - Preference Share Dividends and Special Equity Changes/Unit.md",
-    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/02 - Revenue, Expenses, and Period Closing/Unit.md",
-    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/02 - Revenue, Expenses, and Period Closing/05 - Closing Temporary Accounts and Updating Equity.md",
-    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/01 - Accounting Foundations for Business-Application Developers/03 - Accounting Foundations Knowledge Check.md",
-    "Welcome.md",
-    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reportiing Fundamentals/Course.md",
-    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/Data/backup-report.json",
-    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/Data/Activities/4351.json",
-    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/Data/Activities/4350.json",
-    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/04 - Preference Share Dividends and Special Equity Changes/02 - Liquidating Dividends and Wasting Assets.md",
-    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/Data/Activities/4349.json",
-    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/Data/Activities/4348.json",
-    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/04 - Preference Share Dividends and Special Equity Changes",
-    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/03 - Principles of Accounting for Dividends/04 - Cash and Share Dividends Assessment.md",
-    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/Data/Activities/4347.json",
-    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/03 - Principles of Accounting for Dividends/03 - Accounting for Share Dividends.md",
-    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/Data/Activities/4346.json",
-    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/Data/Activities/4345.json",
-    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/03 - Principles of Accounting for Dividends/01 - Dividend Dates and Outstanding Shares.md",
-    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/Data/Activities/4344.json",
-    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/02 - Treasury Shares and Other Capital Transactions/Unit.md",
-    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/02 - Treasury Shares and Other Capital Transactions/04 - Treasury and Capital Transactions Assessment.md",
-    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/02 - Treasury Shares and Other Capital Transactions/03 - Donated Capital and Shareholder Gifts.md",
-    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/02 - Treasury Shares and Other Capital Transactions/02 - Accounting for Share Retirement.md",
-    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/02 - Treasury Shares and Other Capital Transactions/01 - Treasury Share Reacquisition and Reissuance.md",
-    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/01 - Accounting for Share Capital/Unit.md",
-    "StrataLMS/blp-lms.pmtc.online/Financial Accounting and Reporting/01 - Accounting for Share Capital/04 - Share Capital Fundamentals Knowledge Check.md"
+    "StrataLMS/blp-lms.pmtc.online/Accounting Succintly/02 - Revenue, Expenses, and Period Closing/Unit.md"
   ]
 }

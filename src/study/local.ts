@@ -5,20 +5,25 @@ import type { JsonObject } from '../types';
 
 export async function readLocalDeck(app: App, sourcePath: string) {
 	const note = app.vault.getAbstractFileByPath(sourcePath);
-	const root = note?.parent?.parent;
-	if (!(note instanceof TFile) || !root || !isActivityNotePath(sourcePath.slice(root.path.length + 1))) return;
+	const activityFolder = note?.parent;
+	const unitFolder = activityFolder?.parent;
+	const root = unitFolder?.parent;
+	if (!(note instanceof TFile) || !root || !isActivityNotePath(sourcePath.slice(root.path.length + 1))) throw new Error('This note is not in the StrataLMS activity backup layout.');
 	const rawMeta: unknown = app.metadataCache.getFileCache(note)?.frontmatter;
-	if (!rawMeta || typeof rawMeta !== 'object') return;
+	if (!rawMeta || typeof rawMeta !== 'object') throw new Error('Activity metadata is missing from this note. Regenerate the course backup.');
 	const meta = rawMeta as Record<string, unknown>;
 	const id = meta.activity_id;
-	if (meta.stratalms !== true || typeof id !== 'string' || !/^[\w-]+$/.test(id)) return;
+	if (meta.stratalms !== true || typeof id !== 'string' || !/^[\w-]+$/.test(id)) throw new Error('Activity ID is missing or invalid in this note. Regenerate the course backup.');
 	const file = app.vault.getAbstractFileByPath(`${root.path}/Data/Activities/${id}.json`);
-	if (!(file instanceof TFile)) return;
-	const data = JSON.parse(await app.vault.cachedRead(file)) as JsonObject | null;
-	if (!data || String(data.id) !== id) return;
+	if (!(file instanceof TFile)) throw new Error(`Activity JSON was not saved at Data/Activities/${id}.json. Enable Preserve activity JSON and update the course.`);
+	let data: JsonObject | null;
+	try { data = JSON.parse(await app.vault.cachedRead(file)) as JsonObject | null; }
+	catch { throw new Error(`Activity JSON at Data/Activities/${id}.json is invalid.`); }
+	if (!data || String(data.id) !== id) throw new Error('Saved activity JSON does not match this activity. Update the course backup.');
+	if (!Array.isArray(data.ai_flashcards)) throw new Error('No ai_flashcards field was found in the saved activity JSON. Update the course backup.');
 	const cards = normalizeDeck(data.ai_flashcards);
 	if (cards.length) return { cards, title: note.basename, activityId: id, dataFolder: `${root.path}/Data` };
-	return undefined;
+	throw new Error(`ai_flashcards is present (${data.ai_flashcards.length} entries), but none have a usable question/front and answer/back. Check the saved card shape.`);
 }
 
 export async function recordReview(app: App, folder: string, activityId: string, cardId: string, rating: string) {

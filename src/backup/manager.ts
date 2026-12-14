@@ -261,7 +261,7 @@ export class BackupManager {
 				if (signal?.aborted) { await checkpoint(); throw new Error('Backup cancelled. Back up the course again to resume.'); }
 				const id = activity.id;
 				const old = previous?.activities[id];
-				const preferred = `${unitFolder}/${String(ai + 1).padStart(2, '0')} - ${safeName(activity.title, 'Activity')}.md`;
+				const preferred = `${unitFolder}/${String(ai + 1).padStart(2, '0')} - ${safeName(activity.title, 'Activity')}/index.md`;
 				const path = await resolveActivityPath(this.store, root, preferred, id, old?.path, owners);
 				owners.set(path.toLowerCase(), id);
 				const link = activityLink(root, path, activity.title);
@@ -330,7 +330,7 @@ export class BackupManager {
 					let assetsSourceHash = old?.assets_source_hash;
 					if (preview && old?.assets_source_hash === sourceHash && old.assets) {
 						const cachedImages = await cachedActivityImageRewrites(data, this.settings.instanceUrl, root, this.store, old.assets);
-						generated = embedDownloadedImages(generated, cachedImages, path);
+							generated = embedDownloadedImages(generated, cachedImages, path);
 					}
 					if (!preview && this.settings.autoDownloadImages) {
 						try {
@@ -342,6 +342,12 @@ export class BackupManager {
 						} catch { /* Keep image URLs in the readable note if a download fails. */ }
 					}
 					generated = remoteImageEmbedsAsLinks(generated, this.settings.instanceUrl);
+					const learningUiPath = path.replace(/\/index\.md$/, '/learning-ui.html');
+					const learningUiHtml = typeof safeData.learning_ui_html === 'string' ? safeData.learning_ui_html : '';
+					const existingLearningUi = await this.store.read(`${root}/${learningUiPath}`);
+					if (preview && learningUiHtml && existingLearningUi !== learningUiHtml) {
+						preview.changes.push({ action: existingLearningUi ? 'Update' : 'Create', path: learningUiPath });
+					}
 					const oldPath = old ? `${root}/${old.path}` : `${root}/${path}`;
 					const existing = await this.store.read(old && old.path !== path ? oldPath : `${root}/${path}`);
 					if (old && old.path !== path) {
@@ -369,6 +375,7 @@ export class BackupManager {
 					}
 					try {
 						if (!preview && existing !== note.content) await this.store.write(`${root}/${path}`, note.content);
+						if (!preview && learningUiHtml && existingLearningUi !== learningUiHtml) await this.store.write(`${root}/${learningUiPath}`, learningUiHtml);
 					} catch (error) {
 						if (staleVideoArchivePath) await this.store.move(staleVideoArchivePath, videoPath).catch(() => {});
 						throw error;

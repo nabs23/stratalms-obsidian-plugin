@@ -22,16 +22,24 @@ export class FlashcardsView extends ItemView {
 		this.sourcePath = typeof state.sourcePath === 'string' ? state.sourcePath : '';
 		const root = this.contentEl;
 		root.empty();
-		const deck = await readLocalDeck(this.app, this.sourcePath).catch(showError);
+		let deck: Awaited<ReturnType<typeof readLocalDeck>>;
+		try { deck = await readLocalDeck(this.app, this.sourcePath); }
+		catch (error) {
+			root.createEl('p', { text: error instanceof Error ? error.message : 'Could not load local flashcards.' });
+			return;
+		}
 		if (this.controls !== controls) return;
-		if (!deck) { root.createEl('p', { text: 'No flashcards found in this local backup.' }); return; }
 		const previous = await readReviewState(this.app, deck.dataFolder, deck.activityId).catch(error => { showError(error); return undefined; });
 		if (this.controls !== controls) return;
 		root.tabIndex = 0;
 		root.createEl('h2', { text: deck.title });
-		const count = root.createEl('p');
-		const question = root.createEl('h3');
-		const answer = root.createEl('p');
+		const panel = root.createDiv({ cls: 'stratalms-flashcards' });
+		const header = panel.createDiv({ cls: 'stratalms-flashcards-header' });
+		header.createEl('strong', { text: 'Flashcards' });
+		const count = header.createEl('span');
+		const card = panel.createDiv({ cls: 'stratalms-flashcard' });
+		const question = card.createEl('div', { cls: 'stratalms-flashcard-prompt' });
+		const answer = card.createEl('div', { cls: 'stratalms-flashcard-answer' });
 		const session = new FlashcardSession(deck.cards, previous?.ratings);
 		let cards = session.cards;
 		let position = (cards.findIndex(card => card.id === previous?.lastCardId) + 1) % cards.length;
@@ -49,9 +57,10 @@ export class FlashcardsView extends ItemView {
 			render();
 		};
 		const flip = () => { revealed = !revealed; render(); };
-		const reveal = button('Reveal answer', flip);
-		button('Previous', () => move(-1));
-		button('Next', () => move(1));
+		const actions = panel.createDiv({ cls: 'stratalms-flashcards-actions' });
+		const reveal = button('Reveal answer', flip, actions);
+		button('Previous', () => move(-1), actions);
+		button('Next', () => move(1), actions);
 		button('Shuffle', () => {
 			if (saving) return;
 			for (let i = cards.length - 1; i > 0; i--) {
@@ -61,7 +70,7 @@ export class FlashcardsView extends ItemView {
 			}
 			position = 0;
 			move(0);
-		});
+		}, actions);
 		const reviewMissed = button('Review missed', () => {
 			if (saving) return;
 			cards = session.reviewMissed() ?? cards;
@@ -69,11 +78,11 @@ export class FlashcardsView extends ItemView {
 			revealed = false;
 			reviewMissed.hide();
 			render();
-		});
+		}, actions);
 		reviewMissed.hide();
-		const ratings = root.createDiv();
+		const ratings = panel.createDiv({ cls: 'stratalms-flashcards-actions' });
 		for (const rating of ['Again', 'Hard', 'Good', 'Easy']) {
-			button(rating, () => {
+				button(rating, () => {
 				const card = cards[position];
 				if (!card || saving) return;
 				saving = true;
@@ -85,7 +94,7 @@ export class FlashcardsView extends ItemView {
 						move(1);
 					})
 					.catch(error => { saving = false; showError(error); });
-			}, ratings);
+				}, ratings);
 		}
 		function render() {
 			const card = cards[position];

@@ -1,5 +1,5 @@
 import { MarkdownRenderChild, Platform, TFile } from 'obsidian';
-import { readLocalAssetState, readLocalDeck } from '../study/local';
+import { readLocalAssetState, readLocalDeck, readReviewState, recordReview } from '../study/local';
 import { FLASHCARDS_VIEW, FlashcardsView } from '../views/flashcards';
 import { PRACTICE_VIEW, PracticeView } from '../views/practice';
 import { readLocalMindmap, readLocalPractice, readLocalVideo } from '../study/local';
@@ -10,8 +10,32 @@ import { downloadVideo } from '../storage/video';
 import { normalizeInstanceUrl } from '../api/client';
 import { activityHeaderHash } from '../backup/merge';
 import type StrataLMSPlugin from '../main';
+import { LEARNING_UI_VIEW, LearningUiView } from '../views/learning-ui';
 
 export function registerStudyTools(plugin: StrataLMSPlugin): void {
+	plugin.registerView(LEARNING_UI_VIEW, leaf => new LearningUiView(leaf));
+	plugin.registerMarkdownCodeBlockProcessor('stratalms-learning-ui', (source, el, ctx) => {
+		const htmlPath = ctx.sourcePath.replace(/\/index\.md$/, '/learning-ui.html');
+		const child = new MarkdownRenderChild(el);
+		ctx.addChild(child);
+		const details = Object.fromEntries(source.split(/\r?\n/).map(line => line.split(':').map(part => part.trim())));
+		const button = el.createEl('button', { text: 'Open styled content' });
+		child.registerDomEvent(button, 'click', () => {
+			button.disabled = true;
+			void (async () => {
+				let html = plugin.app.vault.getAbstractFileByPath(htmlPath);
+				if (!(html instanceof TFile) && details.course && details.activity && plugin.client.hasToken) {
+					const data = await plugin.client.activity(details.course, details.activity);
+					if (typeof data.learning_ui_html === 'string' && data.learning_ui_html.trim()) {
+						await plugin.app.vault.create(htmlPath, data.learning_ui_html);
+						html = plugin.app.vault.getAbstractFileByPath(htmlPath);
+					}
+				}
+				if (!(html instanceof TFile)) throw new Error('Styled activity HTML is unavailable. Back up the course again while connected.');
+				await plugin.app.workspace.getLeaf('tab').setViewState({ type: LEARNING_UI_VIEW, active: true, state: { path: htmlPath } });
+			})().catch(error => { showError(error); }).finally(() => { button.disabled = false; });
+		});
+	});
 	plugin.registerView(MINDMAP_VIEW, leaf => new MindmapView(leaf));
 	plugin.registerView(PRACTICE_VIEW, leaf => new PracticeView(leaf));
 	plugin.registerView(FLASHCARDS_VIEW, leaf => new FlashcardsView(leaf));
@@ -44,16 +68,14 @@ export function registerStudyTools(plugin: StrataLMSPlugin): void {
 	plugin.registerMarkdownCodeBlockProcessor('stratalms-tools', async (_source, el, ctx) => {
 		try {
 			const deck = await readLocalDeck(plugin.app, ctx.sourcePath);
-			if (!deck) { el.createEl('small', { text: 'No local flashcards available.' }); return; }
+			if (!deck) { el.createEl('small', { text: 'No flashcards were found in the saved ai_flashcards field.' }); return; }
 			const child = new MarkdownRenderChild(el);
 			ctx.addChild(child);
 			const button = el.createEl('button', { text: `Study flashcards (${deck.cards.length})` });
 			child.registerDomEvent(button, 'click', () => {
-				const workspace = plugin.app.workspace;
-				const leaf = Platform.isDesktopApp ? workspace.openPopoutLeaf() : workspace.getLeaf('tab');
-				void leaf.setViewState({ type: FLASHCARDS_VIEW, active: true, state: { sourcePath: ctx.sourcePath } }).catch(showError);
+				void plugin.app.workspace.getLeaf('tab').setViewState({ type: FLASHCARDS_VIEW, active: true, state: { sourcePath: ctx.sourcePath } }).catch(showError);
 			});
-		} catch { el.createEl('small', { text: 'Unable to read the local activity JSON.' }); }
+		} catch (error) { el.createEl('small', { text: error instanceof Error ? error.message : 'Could not render flashcards.' }); }
 	});
 	plugin.registerMarkdownCodeBlockProcessor('stratalms-video', async (_source, el, ctx) => {
 		try {
