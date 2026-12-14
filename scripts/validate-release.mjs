@@ -81,7 +81,7 @@ for (const path of trackedFiles) {
 	}
 }
 
-const tag = process.env.GITHUB_REF_NAME;
+const tag = process.env.GITHUB_REF_TYPE === 'tag' ? process.env.GITHUB_REF_NAME : undefined;
 if (tag && (tag.startsWith('v') || tag !== manifest.version)) {
 	errors.push(`Release tag "${tag}" must exactly match manifest version "${manifest.version}" without a leading v.`);
 }
