@@ -86,6 +86,22 @@ export class StrataSidebarView extends ItemView {
 			cls: 'stratalms-sidebar-settings stratalms-sidebar-section',
 		});
 		this.addSectionTitle(settings, controls, 'Settings', 'settings');
+		const themeSetting = settings.createDiv({ cls: 'stratalms-sidebar-theme' });
+		themeSetting.createEl('label', { text: 'Theme', attr: { for: 'stratalms-theme-select' } });
+		const themeSelect = themeSetting.createEl('select', {
+			attr: { id: 'stratalms-theme-select', 'aria-label': 'StrataLMS sidebar theme' },
+		});
+		[
+			{ value: 'default', label: 'Obsidian default' },
+			{ value: 'darcula', label: 'Darcula' },
+			{ value: 'nord', label: 'Obsidian Nord' },
+			{ value: 'obuntu', label: 'Obuntu' },
+		].forEach(theme => themeSelect.createEl('option', { value: theme.value, text: theme.label }));
+		themeSelect.value = this.plugin.settings.theme;
+		controls.registerDomEvent(themeSelect, 'change', () => {
+			void this.plugin.setTheme(themeSelect.value as typeof this.plugin.settings.theme)
+				.catch(error => { themeSelect.value = this.plugin.settings.theme; showError(error); });
+		});
 		const readingViewButton = this.iconButton(settings, {
 			text: this.plugin.settings.enforceReadingView ? 'Allow editing' : 'Enforce reading view',
 		}, 'book-open');

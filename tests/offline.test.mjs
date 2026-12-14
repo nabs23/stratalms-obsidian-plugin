@@ -33,9 +33,9 @@ test('discovers readable backups and skips damaged manifests in the same directo
 	const vault = { getAbstractFileByPath: path => files.get(path), cachedRead: file => contents.get(file.path) };
 	const courses = await findOfflineCourses(vault, 'Library/');
 	assert.deepEqual(courses, [{
-		title: 'Biology', courseId: '7', instance: 'https://school', index: files.get('Library/school/Biology/Course.md'),
+		title: 'Biology', courseId: '7', instance: 'https://school', rootPath: 'Library/school/Biology', index: files.get('Library/school/Biology/Course.md'),
 	}, {
-		title: 'Biology', courseId: '8', instance: 'https://school', index: files.get('Library/school/Biology (8)/Course.md'),
+		title: 'Biology', courseId: '8', instance: 'https://school', rootPath: 'Library/school/Biology (8)', index: files.get('Library/school/Biology (8)/Course.md'),
 	}]);
 	assert.deepEqual(await findOfflineCourses(vault, 'Missing'), []);
 });
@@ -44,7 +44,7 @@ test('limits mindmap related-note lookup to the course backup containing the sou
 	const { localCourseMarkdownFiles } = await jiti.import('../src/study/local.ts');
 	const root = new TFolder('Library/school/Course');
 	const unit = new TFolder(root.path + '/01 - Unit');
-	const notes = [new TFile(unit.path + '/History.md'), new TFile(root.path + '/Course.md')];
+	const notes = [new TFile(unit.path + '/01 - History.md'), new TFile(root.path + '/Course.md')];
 	unit.children.push(notes[0]);
 	root.children.push(unit, notes[1]);
 	const source = notes[0];
@@ -61,8 +61,12 @@ test('limits mindmap related-note lookup to the course backup containing the sou
 test('loads flashcards from the activity note and records reviews outside the imported JSON', async () => {
 	const { readLocalDeck, readLocalPractice, readLocalVideo, recordReview, readReviewState, lastReview, recordPracticeSession } = await jiti.import('../src/study/local.ts');
 	const path = 'Library/school/Course';
-	const note = new TFile(path + '/01 - Unit/01 - Reading.md');
-	note.parent = { parent: { path } };
+	const root = new TFolder(path);
+	const unit = new TFolder(path + '/01 - Unit');
+	unit.parent = root;
+	root.children.push(unit);
+	const note = new TFile(unit.path + '/01 - Reading.md');
+	note.parent = unit;
 	const source = new TFile(path + '/Data/Activities/7.json');
 	const files = new Map([[note.path, note], [source.path, source]]);
 	const original = JSON.stringify({ id: 7, assessment_time_limit_in_minutes: 20, self_check_questions: [
@@ -83,8 +87,8 @@ test('loads flashcards from the activity note and records reviews outside the im
 	const deck = await readLocalDeck(app, note.path);
 	assert.equal(deck.cards.length, 2);
 	assert.deepEqual(deck.cards[0], { id: 'a', question: 'Question?', answer: 'Answer.' });
-	const videoNote = new TFile(path + '/01 - Unit/02 - Video.md');
-	videoNote.parent = { parent: { path } };
+	const videoNote = new TFile(unit.path + '/02 - Video.md');
+	videoNote.parent = unit;
 	const videoFile = new TFile(path + '/Assets/Videos/8.mp4');
 	const courseManifest = new TFile(path + '/Data/manifest.json');
 	files.set(videoNote.path, videoNote);
@@ -137,8 +141,12 @@ test('loads flashcards from the activity note and records reviews outside the im
 test('reads per-activity image download failures from the local backup report', async () => {
 	const { readLocalAssetState } = await jiti.import('../src/study/local.ts');
 	const root = 'Library/school.example/Course';
-	const note = new TFile(`${root}/01 - Unit/01 - Lesson.md`);
-	note.parent = { parent: { path: root } };
+	const rootFolder = new TFolder(root);
+	const unit = new TFolder(`${root}/01 - Unit`);
+	unit.parent = rootFolder;
+	rootFolder.children.push(unit);
+	const note = new TFile(`${unit.path}/01 - Lesson.md`);
+	note.parent = unit;
 	const report = new TFile(`${root}/Data/backup-report.json`);
 	const contents = new Map([[report.path, JSON.stringify({ course_id: '3', asset_failures: [
 		{ activity_id: '7', url: 'https://cdn.example/one.png', error: 'HTTP 503' },

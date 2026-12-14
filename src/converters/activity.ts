@@ -12,16 +12,6 @@ export function textValue(
 	return undefined;
 }
 
-function bullets(value: unknown): string {
-	const items = Array.isArray(value) ? value : [value];
-	return items
-		.filter(
-			(item): item is string => typeof item === 'string' && !!item.trim(),
-		)
-		.map((item) => '- ' + singleLine(item))
-		.join('\n');
-}
-
 function singleLine(value: string): string {
 	return value
 		.replace(/[\r\n\t]+/g, ' ')
@@ -29,62 +19,9 @@ function singleLine(value: string): string {
 		.trim();
 }
 
-function keyConcepts(value: unknown): string {
-	const items = Array.isArray(value) ? value : [value];
-	return items
-		.filter(
-			(item): item is string => typeof item === 'string' && !!item.trim(),
-		)
-		.map((item) => {
-			const label = singleLine(item);
-			const target = label
-				.replace(/\[|\]|\||#|\^/g, ' ')
-				.replace(/\s{2,}/g, ' ')
-				.trim();
-			return target ? `[[${target}]]` : '';
-		})
-		.filter(Boolean)
-		.join(' · ');
-}
-
 function resource(label: string, value: unknown, instance: string): string {
 	const url = typeof value === 'string' && destination(value, instance);
 	return url ? `[${label}](${url})` : '';
-}
-
-function imageResource(
-	label: string,
-	value: unknown,
-	instance: string,
-): string {
-	const url = typeof value === 'string' && destination(value, instance);
-	return url ? `![${label}](${url})` : '';
-}
-
-function slideNotes(value: unknown, instance: string): string {
-	if (!Array.isArray(value)) return '';
-	const slides = value.filter(
-		(slide): slide is JsonObject =>
-			!!slide && typeof slide === 'object' && !Array.isArray(slide),
-	);
-	return slides
-		.sort((a, b) => Number(a.order ?? 0) - Number(b.order ?? 0))
-		.map((slide, index) => {
-			const content = textValue(slide, 'content', 'html');
-			const title = textValue(slide, 'title') ?? `Slide ${index + 1}`;
-			const subtitle = textValue(slide, 'subtitle');
-			return [
-				'### ' + markdownLabel(singleLine(title)),
-				subtitle && markdownLabel(singleLine(subtitle)),
-				content && htmlToMarkdown(content, instance),
-				bullets(slide.summary_points),
-				imageResource('Slide image', slide.image_url, instance),
-				resource('Slide audio', slide.audio_url, instance),
-			]
-				.filter(Boolean)
-				.join('\n\n');
-		})
-		.join('\n\n');
 }
 
 export function activityBody(
@@ -142,7 +79,7 @@ export function activityBody(
 	add(
 		'Resources',
 		[
-		type === 'ARTICLE' ? resource(labels[type] ?? 'Open resource', data.url, instance) : '',
+		labels[type] ? resource(labels[type], data.url, instance) : '',
 		]
 			.filter(Boolean)
 			.join('\n\n'),

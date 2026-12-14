@@ -40,10 +40,10 @@ export class FlashcardsView extends ItemView {
 		const panel = layout.createDiv({ cls: 'stratalms-flashcards' });
 		const header = panel.createDiv({ cls: 'stratalms-flashcards-header' });
 		header.createEl('strong', { text: 'Flashcards' });
-		const count = header.createEl('span');
+		const count = header.createSpan();
 		const card = panel.createDiv({ cls: 'stratalms-flashcard' });
-		const question = card.createEl('div', { cls: 'stratalms-flashcard-prompt' });
-		const answer = card.createEl('div', { cls: 'stratalms-flashcard-answer' });
+		const question = card.createDiv({ cls: 'stratalms-flashcard-prompt' });
+		const answer = card.createDiv({ cls: 'stratalms-flashcard-answer' });
 		const session = new FlashcardSession(deck.cards, previous?.ratings);
 		let cards = session.cards;
 		let position = (cards.findIndex(card => card.id === previous?.lastCardId) + 1) % cards.length;

@@ -6,6 +6,7 @@ import { showError } from './storage/vault';
 import type StrataLMSPlugin from './main';
 
 export interface StrataLMSSettings {
+	theme: StrataTheme;
 	instanceUrl: string;
 	email: string;
 	accessToken: string;
@@ -20,7 +21,17 @@ export interface StrataLMSSettings {
 	enforceReadingView: boolean;
 }
 
+export type StrataTheme = 'default' | 'darcula' | 'nord' | 'obuntu';
+
+export const STRATA_THEMES: { value: StrataTheme; label: string }[] = [
+	{ value: 'default', label: 'Obsidian default' },
+	{ value: 'darcula', label: 'Darcula' },
+	{ value: 'nord', label: 'Obsidian Nord' },
+	{ value: 'obuntu', label: 'Obuntu' },
+];
+
 export const DEFAULT_SETTINGS: StrataLMSSettings = {
+	theme: 'default',
 	instanceUrl: '', email: '', accessToken: '', rememberDevice: false,
 	backupDirectory: 'StrataLMS', autoDownloadImages: true, preserveActivityJson: true,
 	archiveRemovedActivities: true,
@@ -42,7 +53,12 @@ export function normalizeSettings(value: unknown): StrataLMSSettings {
 		try { backupPath = backupDirectory(stored.backupDirectory); } catch { /* Fall back to a safe vault-relative folder. */ }
 	}
 	const rememberDevice = stored.rememberDevice === true;
+	const legacyThemes: Record<string, StrataTheme> = { ocean: 'nord', forest: 'obuntu', sunset: 'darcula' };
+	const legacyTheme = typeof stored.theme === 'string' ? legacyThemes[stored.theme] : undefined;
+	const theme: StrataTheme = legacyTheme
+		?? (STRATA_THEMES.some(option => option.value === stored.theme) ? stored.theme as StrataTheme : DEFAULT_SETTINGS.theme);
 	return {
+		theme,
 		instanceUrl,
 		email: typeof stored.email === 'string' ? stored.email.trim() : '',
 		accessToken: rememberDevice && typeof stored.accessToken === 'string' ? stored.accessToken : '',

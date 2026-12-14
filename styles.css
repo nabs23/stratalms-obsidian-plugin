@@ -11,6 +11,124 @@ If your plugin does not need CSS, delete this file.
 	min-width: 0;
 }
 
+body.stratalms-theme-darcula {
+	--background-primary: #2b2b2b;
+	--background-primary-alt: #313335;
+	--background-secondary: #323537;
+	--background-secondary-alt: #3c3f41;
+	--background-modifier-border: #4e5052;
+	--background-modifier-hover: #3d4042;
+	--background-modifier-form-field: #323537;
+	--text-normal: #a9b7c6;
+	--text-muted: #909399;
+	--text-faint: #73777c;
+	--text-accent: #e6a15a;
+	--text-on-accent: #ffffff;
+	--interactive-accent: #cc7832;
+	--interactive-accent-hover: #e08a43;
+	--interactive-normal: #3c3f41;
+	--interactive-hover: #4a4d4f;
+	background: var(--background-primary);
+	color: var(--text-normal);
+}
+
+body.stratalms-theme-nord {
+	--background-primary: #2e3440;
+	--background-primary-alt: #2e3440;
+	--background-secondary: #3b4252;
+	--background-secondary-alt: #434c5e;
+	--background-modifier-border: #4c566a;
+	--background-modifier-hover: #434c5e;
+	--background-modifier-form-field: #3b4252;
+	--text-normal: #eceff4;
+	--text-muted: #d8dee9;
+	--text-faint: #b8c2d4;
+	--text-accent: #88c0d0;
+	--text-on-accent: #2e3440;
+	--interactive-accent: #81a1c1;
+	--interactive-accent-hover: #8fbcbb;
+	--interactive-normal: #3b4252;
+	--interactive-hover: #434c5e;
+	background: var(--background-primary);
+	color: var(--text-normal);
+}
+
+body.stratalms-theme-obuntu {
+	--background-primary: #343434;
+	--background-primary-alt: #2c2c2c;
+	--background-secondary: #2c2c2c;
+	--background-secondary-alt: #3d3d3d;
+	--background-modifier-border: #494949;
+	--background-modifier-hover: #3e3e3e;
+	--background-modifier-form-field: #2c2c2c;
+	--text-normal: #dcddde;
+	--text-muted: #b0b0b0;
+	--text-faint: #888888;
+	--text-accent: #f07b43;
+	--text-on-accent: #ffffff;
+	--interactive-accent: #df4a16;
+	--interactive-accent-hover: #f07832;
+	--interactive-normal: #2c2c2c;
+	--interactive-hover: #3e3e3e;
+	background: var(--background-primary);
+	color: var(--text-normal);
+}
+
+body.theme-light.stratalms-theme-nord {
+	--background-primary: #ffffff;
+	--background-primary-alt: #eceff4;
+	--background-secondary: #eceff4;
+	--background-secondary-alt: #e5e9f0;
+	--background-modifier-border: #d8dee9;
+	--background-modifier-hover: #e5e9f0;
+	--background-modifier-form-field: #ffffff;
+	--text-normal: #3b4252;
+	--text-muted: #434c5e;
+	--text-faint: #4c566a;
+	--text-accent: #5e81ac;
+	--text-on-accent: #ffffff;
+	--interactive-accent: #5e81ac;
+	--interactive-accent-hover: #81a1c1;
+	--interactive-normal: #e5e9f0;
+	--interactive-hover: #d8dee9;
+}
+
+body.theme-light.stratalms-theme-obuntu {
+	--background-primary: #ffffff;
+	--background-primary-alt: #dedede;
+	--background-secondary: #dedede;
+	--background-secondary-alt: #eeeeee;
+	--background-modifier-border: #c8c8c8;
+	--background-modifier-hover: #eeeeee;
+	--background-modifier-form-field: #ffffff;
+	--text-normal: #202124;
+	--text-muted: #555555;
+	--text-faint: #737373;
+	--text-accent: #c94412;
+	--text-on-accent: #ffffff;
+	--interactive-accent: #df4a16;
+	--interactive-accent-hover: #b93b10;
+	--interactive-normal: #dedede;
+	--interactive-hover: #eeeeee;
+}
+
+.stratalms-sidebar-theme {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.75rem;
+	margin-top: 0.65rem;
+}
+
+.stratalms-sidebar-theme > label {
+	color: var(--text-muted);
+}
+
+.stratalms-sidebar-theme > select {
+	min-width: 0;
+	max-width: 65%;
+}
+
 .stratalms-sidebar button {
 	display: inline-flex;
 	align-items: center;

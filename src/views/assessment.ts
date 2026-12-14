@@ -19,7 +19,7 @@ export class AssessmentView extends ItemView {
 		const sourcePath = typeof state.sourcePath === 'string' ? state.sourcePath : '';
 		const note = this.app.vault.getAbstractFileByPath(sourcePath);
 		if (!(note instanceof TFile)) {
-			root.createEl('p', { text: 'Open an assessment activity from a StrataLMS course backup.' });
+			root.createEl('p', { text: 'Open an assessment activity from a course backup.' });
 			return;
 		}
 		const frontmatter = this.app.metadataCache.getFileCache(note)?.frontmatter;
@@ -27,7 +27,7 @@ export class AssessmentView extends ItemView {
 		const courseRoot = note.parent?.parent?.parent;
 		const dataFile = courseRoot && this.app.vault.getAbstractFileByPath(`${courseRoot.path}/Data/Activities/${id}.json`);
 		if (!/^[\w-]+$/.test(id) || !(dataFile instanceof TFile)) {
-			root.createEl('p', { text: 'Enable Preserve activity JSON and update the course backup to load this assessment.' });
+			root.createEl('p', { text: 'Enable preserve activity JSON and update the course backup to load this assessment.' });
 			return;
 		}
 		let data: Record<string, unknown>;

@@ -19,6 +19,7 @@ test('loads with StrataLMS registrations and no startup network request', async 
 	plugin.loadData = async () => null;
 	plugin.saveData = async () => {};
 	plugin.register = cleanup => cleanups.push(cleanup);
+	plugin.registerEvent = () => {};
 	plugin.registerView = type => views.push(type);
 	plugin.registerMarkdownCodeBlockProcessor = type => processors.push(type);
 	plugin.addCommand = command => commands.push(command);
@@ -26,7 +27,7 @@ test('loads with StrataLMS registrations and no startup network request', async 
 	plugin.addSettingTab = () => {};
 	plugin.registerInterval = () => assert.fail('Startup must not create sample intervals.');
 	plugin.app = {
-		workspace: { onLayoutReady(callback) { layoutReadyCallback = callback; }, getLeavesOfType: () => [] },
+		workspace: { on() { return {}; }, onLayoutReady(callback) { layoutReadyCallback = callback; }, getLeavesOfType: () => [] },
 		vault: { configDir: '.obsidian' },
 		fileManager: {},
 	};
@@ -35,11 +36,11 @@ test('loads with StrataLMS registrations and no startup network request', async 
 	await plugin.onload();
 
 	assert.deepEqual(commands.map(command => command.id), ['open', 'refresh-courses', 'sign-out']);
-	assert.deepEqual(views.sort(), ['stratalms-flashcards', 'stratalms-mindmap', 'stratalms-practice', 'stratalms-sidebar']);
-	assert.deepEqual(processors.sort(), ['stratalms-assets', 'stratalms-mindmap', 'stratalms-practice', 'stratalms-tools', 'stratalms-video']);
+	assert.deepEqual(views.sort(), ['stratalms-assessment', 'stratalms-flashcards', 'stratalms-html-slides', 'stratalms-learning-ui', 'stratalms-mindmap', 'stratalms-practice', 'stratalms-sidebar', 'stratalms-slides']);
+	assert.deepEqual(processors.sort(), ['stratalms-activity-tools', 'stratalms-assessment', 'stratalms-assets', 'stratalms-html-slides', 'stratalms-inline-video', 'stratalms-learning-ui', 'stratalms-mindmap', 'stratalms-practice', 'stratalms-slide-audio', 'stratalms-slides', 'stratalms-tools', 'stratalms-video']);
 	assert.equal(plugin.client.hasToken, false);
 	assert.equal(fixtureState.requestCalls, 0);
 	assert.equal(typeof layoutReadyCallback, 'function');
-	assert.equal(cleanups.length, 1);
+	assert.equal(cleanups.length, 2);
 });
 

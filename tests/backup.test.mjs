@@ -27,7 +27,7 @@ test('retains a readable local activity note when its update request fails', asy
 	};
 	const manager = new BackupManager(client, store, { instanceUrl: 'https://school.example', backupDirectory: 'Library' });
 	const { coursePath } = await manager.backupCourse('1');
-	const notePath = `${coursePath}/01 - Unit/01 - Lesson.md`;
+	const notePath = `${coursePath}/01 - Unit/01 - Lesson/index.md`;
 	const savedNote = files.get(notePath);
 	assert.ok(savedNote?.includes('Saved lesson for offline reading.'));
 
@@ -73,14 +73,14 @@ test('adds article video properties and controls from local activity data', asyn
 		{ id: '1', title: 'Course' }, { id: '2', title: 'Unit' },
 		{ id: '3', title: 'Lesson video', type: 'ARTICLE', order: 1, unitId: '2' }, { id: '3', has_video: true }, true);
 	assert.match(note, /has_video: true/);
-	assert.match(note, /```stratalms-video\ncourse: 1\nactivity: 3\n```/);
+	assert.match(note, /```stratalms-video\n```/);
 	const updated = addDownloadedVideoEmbed(note, '3');
-	assert.match(updated, /<!-- stratalms:video:start -->\n!\[\[\.\.\/Assets\/Videos\/3\.mp4\]\]/);
+	assert.match(updated, /<!-- stratalms:video:start -->\n!\[\[\.\.\/\.\.\/Assets\/Videos\/3\.mp4\]\]/);
 	assert.equal(addDownloadedVideoEmbed(updated, '3'), updated);
 	const withoutJson = activityMarkdown('https://school.example', 'Library/Course', 'Library/Course/01 - Unit',
 		{ id: '1', title: 'Course' }, { id: '2', title: 'Unit' },
 		{ id: '3', title: 'Lesson video', type: 'ARTICLE', order: 1, unitId: '2' }, { id: '3', has_video: true }, false);
-	assert.match(addDownloadedVideoEmbed(withoutJson, '3'), /```stratalms-video\nactivity: 3\n```/);
+	assert.match(addDownloadedVideoEmbed(withoutJson, '3'), /```stratalms-video\n```/);
 	const muxArticle = activityMarkdown('https://school.example', 'Library/Course', 'Library/Course/01 - Unit',
 		{ id: '1', title: 'Course' }, { id: '2', title: 'Unit' },
 		{ id: '3', title: 'Mux lesson', type: 'article', order: 1, unitId: '2' }, { id: '3', url: 'mux://playback-id?assetId=asset-id' }, true);
@@ -94,7 +94,7 @@ test('adds local asset recovery controls to activity notes with detected images'
 	const note = activityMarkdown('https://school.example', 'Library/Course', 'Library/Course/01 - Unit',
 		{ id: '1', title: 'Course' }, { id: '2', title: 'Unit' },
 		{ id: '3', title: 'Lesson', type: 'ARTICLE', order: 1 }, { id: '3', content: '<img src="/photo.png" alt="Photo">' }, false);
-	assert.match(note, /```stratalms-assets\ncourse: 1\nactivity: 3\n```/);
+	assert.doesNotMatch(note, /```stratalms-assets/);
 });
 
 test('resolves signed slide image URLs for downloads without persisting their signatures', async () => {
@@ -116,21 +116,22 @@ test('resolves signed slide image URLs for downloads without persisting their si
 		},
 	};
 	const { coursePath } = await new BackupManager(client, store, {
-		instanceUrl: 'https://school.example', backupDirectory: 'Library', autoDownloadImages: true,
+		instanceUrl: 'https://school.example', backupDirectory: 'Library', autoDownloadImages: true, preserveActivityJson: true,
 	}).backupCourse('1');
 	assert.equal(mediaRequests, 1);
 	const report = JSON.parse(files.get(`${coursePath}/Data/backup-report.json`));
 	assert.equal(report.asset_failures.length, 1);
 	assert.ok(report.asset_failures[0].url.includes('signature=REDACTED'));
 	assert.ok(!JSON.stringify([...files]).includes('private-signature'));
-	const note = files.get(`${coursePath}/01 - Unit/01 - Lesson.md`);
-	assert.match(note, /\[Slide image\]\(<https:\/\/storage\.example\/photo\.jpg\?signature=REDACTED>\)/);
-	assert.doesNotMatch(note, /!\[Slide image\]/);
+	const saved = files.get(`${coursePath}/Data/Activities/3.json`);
+	assert.match(saved, /https:\/\/storage\.example\/photo\.jpg\?signature=REDACTED/);
+	assert.doesNotMatch(saved, /private-signature/);
+	assert.ok(files.has(`${coursePath}/01 - Unit/01 - Lesson/index.md`));
 });
 
 async function imageRemovalFixture(otherNoteUsesAsset = false) {
 	const root = 'Library/school.example/Course';
-	const notePath = `${root}/01 - Unit/01 - Lesson.md`;
+	const notePath = `${root}/01 - Unit/01 - Lesson/index.md`;
 	const manifestPath = `${root}/Data/manifest.json`;
 	const activityPath = `${root}/Data/Activities/3.json`;
 	const assetPath = `${root}/Assets/photo.png`;
@@ -142,7 +143,7 @@ async function imageRemovalFixture(otherNoteUsesAsset = false) {
 	const manifest = {
 		schema_version: 1, instance: 'https://school.example', course_id: '5', last_backup: '2026-12-14T00:00:00.000Z',
 		activities: { '3': {
-			path: '01 - Unit/01 - Lesson.md', status: 'complete', source_hash: 'source',
+			path: '01 - Unit/01 - Lesson/index.md', status: 'complete', source_hash: 'source',
 			generated_hash: await hashText(region), assets: { [cacheKey]: 'Assets/photo.png' }, assets_source_hash: 'source',
 		} },
 	};
@@ -223,7 +224,7 @@ test('keeps remote course, unit, and article images as links when downloads are 
 		instanceUrl: 'https://school.example', backupDirectory: 'Library', autoDownloadImages: false,
 	}).backupCourse('1');
 	for (const path of [
-		`${coursePath}/Course.md`, `${coursePath}/01 - Unit/Unit.md`, `${coursePath}/01 - Unit/01 - Lesson.md`,
+		`${coursePath}/Course.md`, `${coursePath}/01 - Unit/Unit.md`, `${coursePath}/01 - Unit/01 - Lesson/index.md`,
 	]) {
 		const note = files.get(path);
 		assert.doesNotMatch(note, /!\[[^\]]+\]\(<https?:\/\//);
@@ -242,7 +243,7 @@ test('keeps mixed Markdown and HTML article images as explicit links when downlo
 	const { coursePath } = await new BackupManager(client, store, {
 		instanceUrl: 'https://school.example', backupDirectory: 'Library', autoDownloadImages: false,
 	}).backupCourse('1');
-	const note = files.get(`${coursePath}/01 - Unit/01 - Lesson.md`);
+	const note = files.get(`${coursePath}/01 - Unit/01 - Lesson/index.md`);
 	assert.match(note, /Introduction text\. \[Field photo\]\(<https:\/\/school\.example\/photo\.png>\) More text\./);
 	assert.doesNotMatch(note, /!\[Field photo\]/);
 });
@@ -255,7 +256,7 @@ test('migrates legacy signed asset URL keys when backups run with downloads disa
 	const signedUrl = `https://cdn.example/photo.png?X-Amz-Signature=${signature}`;
 	files.set(`${root}/Data/manifest.json`, JSON.stringify({
 		schema_version: 1, instance: 'https://school.example', course_id: '1', last_backup: '2026-12-13T00:00:00.000Z',
-		activities: { '3': { path: '01 - Unit/01 - Lesson.md', status: 'complete', assets: { [signedUrl]: 'Assets/photo.png' } } },
+		activities: { '3': { path: '01 - Unit/01 - Lesson/index.md', status: 'complete', assets: { [signedUrl]: 'Assets/photo.png' } } },
 	}));
 	const client = {
 		course: () => ({ id: '1', title: 'Course' }),
@@ -307,7 +308,7 @@ test('updates course navigation, preserves annotations and reports failed and un
 	assert.ok(files.get(courseIndex).includes('New introduction'));
 	assert.ok(files.get(courseIndex).includes('[[' + unitRoot + '/Unit|'));
 	assert.ok(files.get(courseIndex).endsWith('Personal course annotation'));
-	assert.ok(files.get(unitIndex).includes('[[' + unitRoot + '/02 - Decimals|'));
+	assert.ok(files.get(unitIndex).includes('Decimals'));
 	assert.ok(files.get(unitIndex).endsWith('Personal unit annotation'));
 	const report = JSON.parse(files.get(coursePath + '/Data/backup-report.json'));
 	assert.deepEqual(report.completed, ['8']);
@@ -329,7 +330,7 @@ test('repeating an unchanged backup leaves generated notes stable and records ac
 	};
 	const manager = new BackupManager(client, store, { instanceUrl: 'https://school.example', backupDirectory: 'Library' });
 	const { coursePath } = await manager.backupCourse('1');
-	const notePath = coursePath + '/01 - Unit/01 - Lesson.md';
+	const notePath = coursePath + '/01 - Unit/01 - Lesson/index.md';
 	const courseIndex = coursePath + '/Course.md';
 	const generatedPaths = [coursePath + '/01 - Unit/Unit.md', notePath];
 	const first = new Map(generatedPaths.map(path => [path, files.get(path)]));
@@ -433,7 +434,7 @@ test('update preview refetches checkpointed activities after a partial backup wi
 	const preview = await manager.previewUpdate('4');
 	assert.equal(preview.resuming, true);
 	assert.deepEqual(requests, ['1', '1', '2']);
-	assert.ok(preview.changes.some(change => change.action === 'Update' && change.path === '01 - Unit/01 - First.md'));
+	assert.ok(preview.changes.some(change => change.action === 'Update' && change.path === '01 - Unit/01 - First/index.md'));
 	assert.deepEqual(files, beforePreview, 'preview must leave the resumable checkpoint and notes unchanged');
 });
 
@@ -504,7 +505,7 @@ test('keeps a downloaded article video embedded through a course update', async 
 	};
 	const manager = new BackupManager(client, store, { instanceUrl: 'https://school.example', backupDirectory: 'Library' });
 	const { coursePath } = await manager.backupCourse('1');
-	const notePath = coursePath + '/01 - Unit/01 - Lesson.md';
+	const notePath = coursePath + '/01 - Unit/01 - Lesson/index.md';
 	const videoPath = coursePath + '/Assets/Videos/3.mp4';
 	files.set(videoPath, 'video bytes');
 	const manifestPath = coursePath + '/Data/manifest.json';
@@ -513,7 +514,7 @@ test('keeps a downloaded article video embedded through a course update', async 
 	files.set(manifestPath, JSON.stringify(manifest));
 	await manager.backupCourse('1');
 	assert.match(files.get(notePath), /video_downloaded: true/);
-	assert.match(files.get(notePath), /<!-- stratalms:video:start -->\n!\[\[\.\.\/Assets\/Videos\/3\.mp4\]\]/);
+	assert.match(files.get(notePath), /<!-- stratalms:video:start -->\n!\[\[\.\.\/\.\.\/Assets\/Videos\/3\.mp4\]\]/);
 	assert.equal(JSON.parse(files.get(manifestPath)).activities['3'].video_downloaded, true);
 });
 
@@ -538,7 +539,7 @@ test('archives a downloaded article video when its source activity changes', asy
 	};
 	const manager = new BackupManager(client, store, { instanceUrl: 'https://school.example', backupDirectory: 'Library' });
 	const { coursePath } = await manager.backupCourse('1');
-	const notePath = coursePath + '/01 - Unit/01 - Lesson.md';
+	const notePath = coursePath + '/01 - Unit/01 - Lesson/index.md';
 	const videoPath = coursePath + '/Assets/Videos/3.mp4';
 	const manifestPath = coursePath + '/Data/manifest.json';
 	files.set(videoPath, 'old video bytes');
@@ -744,7 +745,7 @@ test('archives a removed activity only when enabled and rejects manifest paths i
 	const settings = { instanceUrl: 'https://school', backupDirectory: 'Library', archiveRemovedActivities: false };
 	const manager = new BackupManager(client, store, settings);
 	const { coursePath } = await manager.backupCourse('3');
-	const notePath = coursePath + '/01 - Unit/01 - Activity.md';
+	const notePath = coursePath + '/01 - Unit/01 - Activity/index.md';
 	const original = files.get(notePath);
 	unit.activities = [];
 	await manager.backupCourse('3');
@@ -798,9 +799,9 @@ test('renames and reorders annotated activities without taking over an occupied 
 	const manager = new BackupManager(client, store, { instanceUrl: 'https://school', backupDirectory: 'Library' });
 	const { coursePath } = await manager.backupCourse('3');
 	const unit = coursePath + '/01 - Unit';
-	const original = unit + '/01 - First.md';
+	const original = unit + '/01 - First/index.md';
 	files.set(original, files.get(original) + 'Personal annotation');
-	const occupied = unit + '/02 - Updated.md';
+	const occupied = unit + '/02 - Updated/index.md';
 	files.set(occupied, 'A handwritten note');
 	a.title = 'Updated';
 	a.order = 2;
@@ -808,11 +809,11 @@ test('renames and reorders annotated activities without taking over an occupied 
 	await manager.backupCourse('3');
 	assert.equal(files.get(occupied), 'A handwritten note');
 	assert.equal(files.has(original), false);
-	const renamed = unit + '/02 - Updated (1).md';
+	const renamed = unit + '/02 - Updated (1)/index.md';
 	assert.match(files.get(renamed), /# Updated\n/);
 	assert.match(files.get(renamed), /order: 2\n/);
 	assert.ok(files.get(renamed).endsWith('Personal annotation'));
-	assert.ok(files.get(unit + '/Unit.md').includes(renamed.slice(0, -3) + '|Updated'));
+	assert.ok(files.get(unit + '/Unit.md').includes(renamed.replace(/\/index\.md$/, '') + '|Updated'));
 	const snapshot = files.get(renamed);
 	await manager.backupCourse('3');
 	assert.equal(files.get(renamed), snapshot);
@@ -843,25 +844,25 @@ test('keeps failed renamed activities linked to their previous note and retries 
 	const manager = new BackupManager(client, store, { instanceUrl: 'https://school', backupDirectory: 'Library' });
 	const { coursePath } = await manager.backupCourse('3');
 	const unitRoot = coursePath + '/01 - Unit';
-	const previousNote = unitRoot + '/01 - Original title.md';
+	const previousNote = unitRoot + '/01 - Original title/index.md';
 	files.set(previousNote, files.get(previousNote) + '\nPersonal annotation');
 	activity.title = 'Renamed title';
 	unavailable = true;
 	const failed = await manager.backupCourse('3');
 	const manifestPath = coursePath + '/Data/manifest.json';
 	assert.equal(failed.failed, 1);
-	assert.equal(JSON.parse(files.get(manifestPath)).activities['1'].path, '01 - Unit/01 - Original title.md');
+	assert.equal(JSON.parse(files.get(manifestPath)).activities['1'].path, '01 - Unit/01 - Original title/index.md');
 	assert.ok(files.get(unitRoot + '/Unit.md').includes(`[[${coursePath}/01 - Unit/01 - Original title|Renamed title]]`));
 	assert.ok(files.get(previousNote).endsWith('Personal annotation'));
 	const beforePreview = new Map(files);
 	const preview = await manager.previewUpdate('3');
-	assert.ok(preview.changes.some(change => change.action === 'Failed' && change.path === '01 - Unit/01 - Renamed title.md'));
+	assert.ok(preview.changes.some(change => change.action === 'Failed' && change.path === '01 - Unit/01 - Renamed title/index.md'));
 	assert.equal(preview.changes.some(change => change.action === 'Move'), false);
 	assert.deepEqual(files, beforePreview);
 
 	unavailable = false;
 	await manager.backupCourse('3');
-	const renamedNote = unitRoot + '/01 - Renamed title.md';
+	const renamedNote = unitRoot + '/01 - Renamed title/index.md';
 	assert.equal(files.has(previousNote), false);
 	assert.ok(files.get(renamedNote).endsWith('Personal annotation'));
 	assert.ok(files.get(unitRoot + '/Unit.md').includes(`[[${coursePath}/01 - Unit/01 - Renamed title|Renamed title]]`));
@@ -885,7 +886,7 @@ test('previews local conflicts, moves, archives, and new files without mutating 
 	const settings = { instanceUrl: 'https://school', backupDirectory: 'Library', archiveRemovedActivities: true, preserveActivityJson: true };
 	const manager = new BackupManager(client, store, settings);
 	const { coursePath } = await manager.backupCourse('3');
-	const note = coursePath + '/01 - Unit/01 - Original.md';
+	const note = coursePath + '/01 - Unit/01 - Original/index.md';
 	files.set(note, files.get(note).replace('First version', 'Local revision'));
 	body = 'Updated reading';
 	activities[0].title = 'Renamed';
@@ -895,8 +896,8 @@ test('previews local conflicts, moves, archives, and new files without mutating 
 	const preview = await manager.previewUpdate('3');
 	assert.deepEqual(files, before);
 	for (const [action, path] of [
-		['Conflict', '01 - Unit/01 - Renamed.md'], ['Move', '01 - Unit/01 - Original.md'],
-		['Archive', '01 - Unit/02 - Old.md'], ['Create', '01 - Unit/02 - New.md'],
+		['Conflict', '01 - Unit/01 - Renamed/index.md'], ['Move', '01 - Unit/01 - Original/index.md'],
+		['Archive', '01 - Unit/02 - Old/index.md'], ['Create', '01 - Unit/02 - New/index.md'],
 	]) assert.ok(preview.changes.some(change => change.action === action && change.path === path));
 	assert.equal(preview.changes.some(change => change.action === 'Failed'), false);
 });
@@ -983,20 +984,20 @@ test('exports a six-activity course as linked Markdown and portable JSON', async
 	const course = files.get(root + '/Course.md');
 	assert.ok(course.includes('Prepare a field notebook.'));
 	assert.ok(!course.includes('<p>'));
-	const links = note => [...note.matchAll(/\[\[([^|\]]+)\|/g)].map(match => match[1] + '.md');
+	const links = note => [...note.matchAll(/\[\[([^|\]]+)\|/g)].map(match => match[1]);
+	const noteAt = path => files.get(`${path}/index.md`) ?? files.get(`${path}.md`);
 	const [unitPath] = links(course);
-	const unit = files.get(unitPath);
+	const unit = noteAt(unitPath);
 	assert.ok(unit.includes('Collect observations in sequence.'));
 	const paths = links(unit).slice(1);
 	assert.equal(paths.length, 6);
-	const notes = paths.map(path => files.get(path));
-	assert.ok(notes.every(note => note && links(note).slice(0, 2).every(target => files.has(target))));
-	for (const expected of ['Start with a question.', 'Record the **time**.', 'A timestamp provides context.',
-		'[[Timestamp]]', '- What did you observe?', 'Review the record.', 'Observe a sample.']) assert.ok(notes[0].includes(expected));
-	assert.ok(notes[0].includes('```stratalms-tools\ncourse: 42\nactivity: 10\n```'));
+	const notes = paths.map(noteAt);
+	assert.ok(notes.every(note => note && links(note).slice(0, 2).every(target => noteAt(target))));
+	for (const expected of ['Record the **time**.', '## Activity tools', 'stratalms-learning-ui', 'stratalms-tools']) assert.ok(notes[0].includes(expected));
 	assert.ok(!notes[1].includes('stratalms-tools'));
-	assert.ok(notes[0].indexOf('### Begin') < notes[0].indexOf('### Recap'));
-	assert.ok(notes[1].includes('2027-01-30'));
+	assert.ok(notes[0].includes('stratalms-slides'));
+	assert.ok(notes[1].includes('No activity content was provided by StrataLMS.'));
+	assert.equal(JSON.parse(files.get(root + '/Data/Activities/11.json')).assignment_deadline, '2027-01-30');
 	assert.ok(notes[2].includes('Time limit (minutes): 20'));
 	assert.ok(notes[3].includes('[Open video](<https://media.example/demo.mp4>)'));
 	assert.ok(notes[4].includes('[Open file](<https://school.example/attachments/worksheet.pdf>)'));

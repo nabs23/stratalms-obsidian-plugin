@@ -15,13 +15,16 @@ function element(tag, options = {}) {
 		tag, ...options, children: [], disabled: false,
 		createEl(childTag, childOptions) { const child = element(childTag, childOptions); this.children.push(child); return child; },
 		createDiv(childOptions) { return this.createEl('div', childOptions); },
+		createSpan(childOptions) { return this.createEl('span', childOptions); },
 		setText(text) { this.text = text; },
+		addClass() {},
+		empty() { this.children = []; this.text = ''; },
 		appendText(text) { this.text = (this.text ?? '') + text; },
 		remove() { this.removed = true; },
 	};
 }
 
-test('shows an explicit course-update retry for failed article images', async () => {
+test('consumes legacy asset blocks without showing obsolete controls or making requests', async () => {
 	fixtureState.requestCalls = 0;
 	const note = new TFile('Library/school.example/Course/01 - Unit/01 - Lesson.md');
 	note.parent = { parent: { path: 'Library/school.example/Course' } };
@@ -53,22 +56,13 @@ test('shows an explicit course-update retry for failed article images', async ()
 	};
 	registerStudyTools(plugin);
 	const container = element('div');
-	let child;
-	await processors.get('stratalms-assets')('', container, { sourcePath: note.path, addChild: value => { child = value; } });
+	await processors.get('stratalms-assets')('', container, { sourcePath: note.path, addChild() {} });
 	assert.equal(fixtureState.requestCalls, 0);
-	const retry = container.children.find(item => item.tag === 'button');
-	assert.equal(retry.text, 'Update course and retry images');
-	const handler = child.domEvents.find(event => event.element === retry && event.type === 'click');
-	assert.ok(handler);
-	handler.callback();
-	await new Promise(resolve => setTimeout(resolve, 0));
-	assert.equal(retries, 1);
-	assert.equal(fixtureState.requestCalls, 0);
-	assert.equal(container.children[0].text, 'Image download retry finished.');
-	assert.equal(retry.disabled, false);
+	assert.deepEqual(container.children, []);
+	assert.equal(retries, 0);
 });
 
-test('offers local image removal offline and calls the vault-only removal action', async () => {
+test('consumes legacy asset blocks offline without exposing removal actions', async () => {
 	const root = 'Library/school.example/Course';
 	const note = new TFile(`${root}/01 - Unit/01 - Lesson.md`);
 	note.parent = { parent: { path: root } };
@@ -82,7 +76,6 @@ test('offers local image removal offline and calls the vault-only removal action
 		[source.path, JSON.stringify({ id: '7' })], [report.path, JSON.stringify({ course_id: '3', asset_failures: [] })],
 	]);
 	const processors = new Map();
-	let removed;
 	const plugin = {
 		app: {
 			vault: { getAbstractFileByPath: path => files.get(path), cachedRead: file => contents.get(file.path) },
@@ -94,22 +87,13 @@ test('offers local image removal offline and calls the vault-only removal action
 		settings: { instanceUrl: 'https://school.example', backupDirectory: 'Library', autoDownloadImages: false },
 		registerView() {},
 		registerMarkdownCodeBlockProcessor: (name, processor) => processors.set(name, processor),
-		async removeActivityImages(...args) { removed = args; return { unlinked: 1, trashed: 1, retained: 0 }; },
+		async removeActivityImages() { assert.fail('Legacy asset blocks should not invoke removal.'); },
 	};
 	registerStudyTools(plugin);
 	const container = element('div');
-	let child;
-	await processors.get('stratalms-assets')('', container, { sourcePath: note.path, addChild: value => { child = value; } });
-	assert.equal(container.children[0].text, 'Image downloads are disabled in settings.');
-	const remove = container.children.find(item => item.tag === 'button');
-	assert.equal(remove.text, 'Remove 1 downloaded image');
-	const event = child.domEvents.find(item => item.element === remove && item.type === 'click');
-	assert.ok(event);
-	event.callback();
-	await new Promise(resolve => setTimeout(resolve, 0));
-	assert.deepEqual(removed, [root, '3', '7']);
+	await processors.get('stratalms-assets')('', container, { sourcePath: note.path, addChild() {} });
+	assert.deepEqual(container.children, []);
 	assert.equal(fixtureState.requestCalls, 0);
-	assert.match(container.children[0].text, /moved 1 file to trash/);
 });
 
 test('opens local flashcards in a mobile tab instead of a desktop pop-out', async () => {

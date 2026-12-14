@@ -8,8 +8,8 @@ const jiti = createJiti(import.meta.url, {
 	alias: { obsidian: fileURLToPath(new URL('./fixtures/vault.mjs', import.meta.url)) },
 });
 const { FlashcardsView } = await jiti.import('../src/views/flashcards.ts');
-const { MindmapView } = await jiti.import('../src/views/mindmap.ts');
 const { PracticeView } = await jiti.import('../src/views/practice.ts');
+const { readLocalMindmap } = await jiti.import('../src/study/local.ts');
 
 class Element {
 	constructor(tag = 'div', options = {}) {
@@ -72,16 +72,15 @@ function makeView(View, app) {
 	return view;
 }
 
-test('flashcard, mindmap, and practice views render from local activity JSON without requests', async () => {
+test('flashcard and practice views load local activity JSON, and mindmaps normalize without requests', async () => {
 	const { app, note } = buildLocalApp();
 	fixtureState.requestCalls = 0;
 	const flashcards = makeView(FlashcardsView, app);
 	await flashcards.setState({ sourcePath: note.path }, {});
 	assert.ok(JSON.stringify(flashcards.contentEl.children, (_, value) => typeof value === 'function' ? undefined : value).includes('Question from vault?'));
 
-	const mindmap = makeView(MindmapView, app);
-	await mindmap.setState({ sourcePath: note.path }, {});
-	assert.ok(JSON.stringify(mindmap.contentEl.children, (_, value) => typeof value === 'function' ? undefined : value).includes('Local branch'));
+	const mindmap = await readLocalMindmap(app, note.path);
+	assert.equal(mindmap.tree.children[0].label, 'Local branch');
 
 	const practice = makeView(PracticeView, app);
 	await practice.setState({ sourcePath: note.path }, {});
@@ -89,21 +88,20 @@ test('flashcard, mindmap, and practice views render from local activity JSON wit
 	assert.equal(fixtureState.requestCalls, 0);
 });
 
-test('renders a long flat mindmap iteratively from the local activity backup', async () => {
+test('normalizes a long mindmap iteratively from the local activity backup', async () => {
 	const { app, note, contents, source } = buildLocalApp();
 	const count = 12000;
 	const nodes = Array.from({ length: count }, (_, index) => ({ id: String(index), label: `Concept ${index}` }));
 	const edges = Array.from({ length: count - 1 }, (_, index) => ({ source: String(index), target: String(index + 1) }));
 	contents.set(source.path, JSON.stringify({ id: '7', mindmap: { nodes, edges } }));
 	fixtureState.requestCalls = 0;
-	const mindmap = makeView(MindmapView, app);
-	await mindmap.setState({ sourcePath: note.path }, {});
+	const mindmap = await readLocalMindmap(app, note.path);
 	let rows = 0;
-	const pending = [...mindmap.contentEl.children];
+	const pending = [mindmap.tree];
 	while (pending.length) {
 		const current = pending.pop();
 		if (!current) continue;
-		if (current.cls === 'stratalms-mindmap-node') rows++;
+		rows++;
 		pending.push(...current.children);
 	}
 	assert.equal(rows, count);

@@ -35,6 +35,7 @@ export class Modal extends Component {
 }
 export class PluginSettingTab extends Component {}
 export class Setting {}
+export function setIcon(element, icon) { element.icon = icon; }
 export class MarkdownRenderChild extends Component {
 	constructor(containerEl) { super(); this.containerEl = containerEl; }
 }

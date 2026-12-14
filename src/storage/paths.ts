@@ -40,6 +40,11 @@ export function backupDirectory(value: string): string {
 export function isActivityNotePath(value: unknown): value is string {
 	if (typeof value !== 'string') return false;
 	const parts = value.split('/');
-	return parts.length === 3 && parts.slice(0, 2).every(part => validComponent(part) && /^\d+ - .+/.test(part))
-		&& parts[2] === 'index.md';
+	if (parts.length === 2) {
+		return validComponent(parts[0] ?? '') && /^\d+ - .+/.test(parts[0] ?? '')
+			&& /^\d+ - .+\.md$/.test(parts[1] ?? '') && validComponent(parts[1] ?? '');
+	}
+	if (parts.length !== 3 || !parts.slice(0, 2).every(part => validComponent(part) && /^\d+ - .+/.test(part))) return false;
+	// Read activity notes from older backups that used flat Markdown files.
+	return parts[2] === 'index.md' || (/^\d+ - .+\.md$/.test(parts[2] ?? '') && validComponent(parts[2] ?? ''));
 }

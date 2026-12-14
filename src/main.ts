@@ -4,7 +4,7 @@ import { MarkdownView, Notice, Plugin, WorkspaceLeaf } from 'obsidian';
 import { StrataLMSClient, normalizeInstanceUrl, SessionUser } from './api/client';
 import { BackupManager } from './backup/manager';
 import { formatBackupProgress } from './backup/progress';
-import { loadAndMigrateSettings, StrataLMSSettings, StrataLMSSettingTab } from './settings';
+import { loadAndMigrateSettings, StrataLMSSettings, StrataLMSSettingTab, StrataTheme } from './settings';
 import { BackupProgress, BackupResult, StrataCourse } from './types';
 import { VaultStore, showError } from './storage/vault';
 import { cleanupAbandonedVideoDownloads } from './storage/video';
@@ -28,9 +28,11 @@ export default class StrataLMSPlugin extends Plugin {
 
 	async onload(): Promise<void> {
 		await this.loadSettings();
+		this.applyTheme();
 		this.applyNotePropertyVisibility();
 		this.register(() => {
 			if (typeof document !== 'undefined') {
+				document.body.classList.remove('stratalms-theme-darcula', 'stratalms-theme-nord', 'stratalms-theme-obuntu');
 				document.body.classList.remove('stratalms-hide-note-properties');
 				document.body.classList.remove('stratalms-hide-inline-title');
 			}
@@ -213,6 +215,18 @@ export default class StrataLMSPlugin extends Plugin {
 
 	async saveSettings(): Promise<void> { await this.saveData(this.settings); }
 
+	async setTheme(theme: StrataTheme): Promise<void> {
+		const previous = this.settings.theme;
+		this.settings.theme = theme;
+		this.applyTheme();
+		try { await this.saveSettings(); }
+		catch (error) {
+			this.settings.theme = previous;
+			this.applyTheme();
+			throw error;
+		}
+	}
+
 	async toggleNotePropertyVisibility(): Promise<boolean> {
 		const previous = this.settings.hideNoteProperties;
 		this.settings.hideNoteProperties = !previous;
@@ -253,6 +267,13 @@ export default class StrataLMSPlugin extends Plugin {
 		if (typeof document === 'undefined') return;
 		document.body.classList.toggle('stratalms-hide-note-properties', this.settings.hideNoteProperties);
 		this.applyInlineTitleVisibility();
+	}
+
+	private applyTheme(): void {
+		if (typeof document === 'undefined') return;
+		document.body.classList.remove('stratalms-theme-darcula', 'stratalms-theme-nord', 'stratalms-theme-obuntu');
+		if (this.settings.theme !== 'default')
+			document.body.classList.add(`stratalms-theme-${this.settings.theme}`);
 	}
 
 	private applyInlineTitleVisibility(): void {

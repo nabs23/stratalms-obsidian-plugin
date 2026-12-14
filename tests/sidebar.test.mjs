@@ -11,9 +11,11 @@ const { StrataSidebarView } = await jiti.import('../src/views/sidebar.ts');
 
 function createElement(tag, options = {}, elements = []) {
 	return {
-		tag, ...options, value: '', checked: false, disabled: false, children: [],
+		tag, ...options, value: '', checked: false, disabled: false, children: [], dataset: {},
 		appendText() {},
 		addClass() {},
+		classList: { add() {}, remove() {}, toggle() {} },
+		createSpan(childOptions) { return this.createEl('span', childOptions); },
 		createEl(childTag, childOptions) {
 			const child = createElement(childTag, childOptions, elements);
 			this.children.push(child);
@@ -102,9 +104,8 @@ test('renders and opens a local course from the offline sidebar list', async () 
 	};
 	const list = createElement('div');
 	await view.renderOfflineCourses(list);
-	assert.equal(list.children[0].text, 'Offline courses');
 	assert.ok(list.children.some(row => row.children?.some(element => element.text === 'Biology')));
-	const openButton = list.children.flatMap(row => row.children ?? []).find(element => element.text === 'Biology');
+	const openButton = list.children.flatMap(row => row.children ?? []).find(element => element.text === 'Open');
 	const openHandler = view.offlineListControls.domEvents.find(handler => handler.element === openButton && handler.type === 'click');
 	assert.ok(openHandler);
 	openHandler.callback();
@@ -170,13 +171,12 @@ test('keeps offline backups reachable from the signed-out sidebar', async () => 
 	};
 	fixtureState.requestCalls = 0;
 	view.render();
-	const browse = root.children.find(element => element.tag === 'button' && element.text === 'Browse offline courses');
-	assert.ok(browse, 'the signed-out view still provides offline browsing');
-	const browseHandler = view.controls.domEvents.find(event => event.element === browse && event.type === 'click');
-	const list = root.children.find(element => element.cls === 'stratalms-offline-list');
-	browseHandler.callback();
 	await new Promise(resolve => setTimeout(resolve, 0));
-	const courseButton = list.children.flatMap(row => row.children ?? []).find(element => element.text === 'Biology');
+	const descendants = (element) => [element, ...(element.children ?? []).flatMap(descendants)];
+	const all = descendants(root);
+	const list = all.find(element => element.cls === 'stratalms-offline-list');
+	assert.ok(list, 'the signed-out view renders offline courses');
+	const courseButton = list.children.flatMap(row => row.children ?? []).find(element => element.text === 'Open');
 	const openHandler = view.offlineListControls.domEvents.find(event => event.element === courseButton && event.type === 'click');
 	openHandler.callback();
 	await new Promise(resolve => setTimeout(resolve, 0));

@@ -68,16 +68,13 @@ export class SlidesView extends ItemView {
 			const slide = slides[index];
 			if (!slide) return;
 			stage.empty();
-			const kind = String(
-				slide.type ?? slide.slide_type ?? '',
-			).toUpperCase();
-			const title = String(
-				slide.title ??
-					slide.title_card_title ??
-					slide.text_and_image_title ??
-					slide.summary_title ??
-					`Slide ${index + 1}`,
-			);
+			const kind = firstString(slide.type, slide.slide_type).toUpperCase();
+			const title = firstString(
+				slide.title,
+				slide.title_card_title,
+				slide.text_and_image_title,
+				slide.summary_title,
+			) || `Slide ${index + 1}`;
 			const subtitle =
 				typeof slide.subtitle === 'string' ? slide.subtitle : '';
 			stage.createEl('h3', { text: title });
@@ -124,4 +121,8 @@ export class SlidesView extends ItemView {
 		};
 		render();
 	}
+}
+
+function firstString(...values: unknown[]): string {
+	return values.find((value): value is string => typeof value === 'string' && !!value.trim())?.trim() ?? '';
 }

@@ -40,7 +40,7 @@ export class MindmapView extends ItemView {
 			markmap = Markmap.create(svg);
 			const data = toMarkmap(map.tree);
 			await markmap.setData(data);
-			markmap.fit();
+			await markmap.fit();
 		} catch (error) {
 			root.createEl('p', { text: `Could not render mindmap with Markmap: ${error instanceof Error ? error.message : 'unknown error'}` });
 			return;

@@ -77,16 +77,13 @@ test('redacts signed query parameters from content and generated external links'
 	assert.ok(!content.includes('private'));
 });
 
-test('renders key concepts as safe native links and keeps structured text within its section', async () => {
+test('does not inject unsupported structured activity fields into Markdown', async () => {
 	const { activityBody } = await createJiti(import.meta.url).import('../src/converters/activity.ts');
 	const body = activityBody({
 		keywords: ['Florence Nightingale', 'Unit | [[Injected]]\n## Evil'],
 		suggested_learning_prompts: ['Consider this question\n## Injected heading'],
 		slides: [{ title: 'Lesson\n## Injected slide', subtitle: 'Subtitle\n# Injected', summary_points: ['Point\n## Injected point'], image_url: '/slide.jpg' }],
 	}, 'https://school.example', 'ARTICLE');
-	assert.ok(body.includes('[[Florence Nightingale]]'));
-	assert.ok(body.includes('[[Unit Injected Evil]]'));
-	assert.doesNotMatch(body, /^## Injected|^# Injected|^## Injected heading|^## Injected point$/m);
-	assert.match(body, /^### Lesson \\#\\# Injected slide$/m);
-	assert.match(body, /!\[Slide image\]\(<https:\/\/school\.example\/slide\.jpg>\)/);
+	assert.equal(body, 'No activity content was provided by StrataLMS.');
+	assert.doesNotMatch(body, /Florence Nightingale|Injected|slide\.jpg/);
 });

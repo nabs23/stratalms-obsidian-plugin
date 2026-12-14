@@ -24,7 +24,7 @@ export class HtmlSlidesView extends ItemView {
 		let autoplay = false;
 		root.addClass('stratalms-html-slides-view');
 		const header = root.createDiv({ cls: 'stratalms-html-slides-header' });
-		const count = header.createEl('span');
+		const count = header.createSpan();
 		const stop = header.createEl('button', { text: 'Stop autoplay' });
 		const stage = root.createDiv({ cls: 'stratalms-html-slides-stage' });
 		const footer = root.createDiv({ cls: 'stratalms-html-slides-controls' });
@@ -35,7 +35,7 @@ export class HtmlSlidesView extends ItemView {
 			const slide = slides[index];
 			if (!slide) return;
 			stage.empty();
-			const frame = stage.createEl('iframe', { attr: { title: typeof slide.title === 'string' ? slide.title : `Slide ${index + 1}`, sandbox: 'allow-scripts', referrerpolicy: 'no-referrer', srcdoc: srcDoc(String(slide.html ?? '')) } });
+			const frame = stage.createEl('iframe', { attr: { title: typeof slide.title === 'string' ? slide.title : `Slide ${index + 1}`, sandbox: 'allow-scripts', referrerpolicy: 'no-referrer', srcdoc: srcDoc(typeof slide.html === 'string' ? slide.html : '') } });
 			frame.addClass('stratalms-html-slide-frame');
 			audioControls.empty();
 			if (typeof slide.audio_url === 'string' && slide.audio_url) audioControls.createEl('audio', { attr: { src: slide.audio_url, controls: true, autoplay: autoplay } });

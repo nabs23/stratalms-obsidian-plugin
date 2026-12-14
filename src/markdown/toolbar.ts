@@ -1,5 +1,5 @@
 import { MarkdownRenderChild, Platform, setIcon, TFile, type MarkdownPostProcessor } from 'obsidian';
-import { readLocalDeck, readReviewState, recordReview } from '../study/local';
+import { readLocalDeck } from '../study/local';
 import { FLASHCARDS_VIEW, FlashcardsView } from '../views/flashcards';
 import { PRACTICE_VIEW, PracticeView } from '../views/practice';
 import { readLocalMindmap, readLocalPractice, readLocalSlides, readLocalVideo } from '../study/local';
@@ -8,7 +8,6 @@ import { MINDMAP_VIEW, MindmapView } from '../views/mindmap';
 import { SLIDES_VIEW, SlidesView } from '../views/slides';
 import { HTML_SLIDES_VIEW, HtmlSlidesView } from '../views/html-slides';
 import { showError } from '../storage/vault';
-import { backupDirectory } from '../storage/paths';
 import { downloadVideo } from '../storage/video';
 import { downloadSlideAudios, readSlideAudioState } from '../storage/slide-audio';
 import { normalizeInstanceUrl } from '../api/client';
@@ -25,11 +24,14 @@ export function registerStudyTools(plugin: StrataLMSPlugin): void {
 	const registerTool = (name: string, render: MarkdownPostProcessor) => {
 		tools.set(name, render);
 		plugin.registerMarkdownCodeBlockProcessor(name, async (_source, el, ctx) => {
-			const section = ctx.getSectionInfo(el);
+			const section = ctx.getSectionInfo?.(el);
 			const note = plugin.app.vault.getAbstractFileByPath(ctx.sourcePath);
 			const markdown = section?.text ?? (note instanceof TFile ? await plugin.app.vault.cachedRead(note) : '');
 			const legacy = legacyActivityTools(markdown, name, tools, section);
-			if (!legacy) return render(el, ctx);
+			if (!legacy) {
+				await render(el, ctx);
+				return;
+			}
 			if (legacy[0] === name) await renderActivityToolRow(el, ctx, legacy, tools);
 			else el.hidden = true;
 		});
@@ -66,7 +68,7 @@ export function registerStudyTools(plugin: StrataLMSPlugin): void {
 		if (!(note instanceof TFile)) return;
 		try {
 			const meta = plugin.app.metadataCache.getFileCache(note)?.frontmatter;
-			const id = meta?.activity_id;
+			const id: unknown = meta?.activity_id;
 			if (typeof id !== 'string' && typeof id !== 'number') throw new Error('Activity ID is missing from this note.');
 			const local = await readLocalVideo(plugin.app, ctx.sourcePath);
 			if (local?.videoFile && !local.videoStale) {
@@ -83,7 +85,7 @@ export function registerStudyTools(plugin: StrataLMSPlugin): void {
 			if (url.startsWith('mux://')) {
 				const playbackId = url.slice('mux://'.length).split(/[?#]/)[0];
 				if (!playbackId || !/^[\w-]+$/.test(playbackId)) throw new Error('The Mux playback ID is invalid.');
-				const player = document.createElement('mux-player');
+				const player = createEl('mux-player' as keyof HTMLElementTagNameMap) as HTMLElement;
 				player.classList.add('stratalms-inline-mux-player');
 				el.appendChild(player);
 				player.setAttribute('playback-id', playbackId);
@@ -91,7 +93,7 @@ export function registerStudyTools(plugin: StrataLMSPlugin): void {
 				player.setAttribute('metadata-video-title', String(meta?.title ?? 'StrataLMS activity'));
 				const scriptId = 'stratalms-mux-player-script';
 				if (!document.getElementById(scriptId)) {
-					const script = document.createElement('script');
+					const script = createEl('script');
 					script.id = scriptId;
 					script.src = 'https://cdn.jsdelivr.net/npm/@mux/mux-player@latest/dist/mux-player.js';
 					script.defer = true;
@@ -217,7 +219,7 @@ export function registerStudyTools(plugin: StrataLMSPlugin): void {
 		el.addClass('stratalms-activity-tool');
 		try {
 			const deck = await readLocalDeck(plugin.app, ctx.sourcePath);
-			if (!deck) { el.createEl('small', { text: 'No flashcards were found in the saved ai_flashcards field.' }); return; }
+			if (!deck) { el.createEl('small', { text: 'No flashcards were found in the saved AI flashcards field.' }); return; }
 			const child = new MarkdownRenderChild(el);
 			ctx.addChild(child);
 			const button = el.createEl('button', { text: `Study flashcards (${deck.cards.length})`, cls: 'stratalms-activity-tool-button' });
@@ -348,13 +350,13 @@ async function renderActivityToolRow(
 	tools: ReadonlyMap<string, MarkdownPostProcessor>,
 ): Promise<void> {
 	const row = el.createDiv({ cls: 'stratalms-activity-tool-row' });
-	const pending = [];
+	const pending: Promise<void>[] = [];
 	const toolNames = new Set(names);
 	// Older assessment notes included both launchers in the same row.
 	if (toolNames.has('stratalms-assessment')) toolNames.delete('stratalms-practice');
 	for (const name of toolNames) {
 		const render = tools.get(name);
-		if (render) pending.push(render(row.createDiv(), ctx));
+		if (render) pending.push(Promise.resolve(render(row.createDiv(), ctx)).then(() => undefined));
 	}
 	await Promise.all(pending);
 }

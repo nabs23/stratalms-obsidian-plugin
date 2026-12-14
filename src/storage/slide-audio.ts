@@ -11,7 +11,7 @@ export async function readSlideAudioState(app: import('obsidian').App, sourcePat
 	const root = note?.parent?.parent?.parent;
 	if (!(note instanceof TFile) || !root) throw new Error('Activity note is outside the course backup.');
 	const metadata = app.metadataCache.getFileCache(note)?.frontmatter;
-	const activityId = metadata?.activity_id;
+	const activityId: unknown = metadata?.activity_id;
 	if (metadata?.stratalms !== true || (typeof activityId !== 'string' && typeof activityId !== 'number')) {
 		throw new Error('Activity ID is missing from this note. Update the course backup.');
 	}

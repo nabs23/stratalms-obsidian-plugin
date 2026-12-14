@@ -2,7 +2,8 @@ import type { VaultStore } from '../storage/vault';
 import { markdownLabel } from '../converters/markdown';
 
 export function activityLink(root: string, relative: string, title: string): string {
-	return `- [[${root}/${relative.slice(0, -3)}|${markdownLabel(title)}]]`;
+	const target = relative.replace(/\/index\.md$/, '').replace(/\.md$/, '');
+	return `- [[${root}/${target}|${markdownLabel(title)}]]`;
 }
 
 // Reserve old paths until the run finishes so a new activity cannot claim an archived note.
@@ -13,7 +14,7 @@ export async function resolveActivityPath(store: VaultStore, root: string, prefe
 		const owner = owners.get(candidate.toLowerCase());
 		if (owner === undefined || owner === id) {
 			if (candidate === previous) return candidate;
-		const existing = await store.read(`${root}/${candidate}/index.md`);
+		const existing = await store.read(`${root}/${candidate}`);
 			if (existing === null) return candidate;
 			// Recover a rename completed before the manifest checkpoint.
 			const frontmatter = existing.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/)?.[1];
@@ -21,6 +22,6 @@ export async function resolveActivityPath(store: VaultStore, root: string, prefe
 				&& (!previous || await store.read(`${root}/${previous}`) === null)) return candidate;
 		}
 		const suffix = index === 1 ? id : `${id}-${index}`;
-			candidate = `${preferred.slice(0, -3)} (${suffix})/index.md`;
+			candidate = `${preferred.replace(/\/index\.md$/, '')} (${suffix})/index.md`;
 	}
 }
