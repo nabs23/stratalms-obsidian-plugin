@@ -2,7 +2,7 @@ import type { VaultStore } from '../storage/vault';
 import { markdownLabel } from '../converters/markdown';
 
 export function activityLink(root: string, relative: string, title: string): string {
-	const target = relative.replace(/\/index\.md$/, '').replace(/\.md$/, '');
+	const target = relative.replace(/\.md$/, '');
 	return `- [[${root}/${target}|${markdownLabel(title)}]]`;
 }
 
