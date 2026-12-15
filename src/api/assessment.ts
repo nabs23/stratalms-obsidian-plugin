@@ -41,7 +41,14 @@ export function normalizeAssessmentQuestions(value: unknown): AssessmentQuestion
 			seenOptions.add(optionId);
 			const optionText = text(option.text);
 			if (!optionText) throw new Error(`Invalid option ${optionId} for assessment question ${questionId}.`);
-			return { id: optionId, text: optionText };
+			const optionFeedback = text(option.feedback);
+			const isCorrect = typeof option.is_correct === 'boolean' ? option.is_correct : undefined;
+			return {
+				id: optionId,
+				text: optionText,
+				...(optionFeedback ? { feedback: optionFeedback } : {}),
+				...(isCorrect !== undefined ? { isCorrect } : {}),
+			};
 		});
 		if ((type === 'multiple_choice' || type === 'true_false') && options.length < 2) {
 			throw new Error(`Assessment question ${questionId} has fewer than two answer options.`);

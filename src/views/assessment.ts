@@ -94,7 +94,51 @@ export class AssessmentView extends ItemView {
 			form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea')
 				.forEach(input => { input.disabled = true; });
 			submit.disabled = true;
-			feedback.setText(`Attempt complete. ${questions.length} answers recorded for this session. No submission was sent to StrataLMS.`);
+			const scoredQuestions = questions.filter(question => question.options.some(option => option.isCorrect !== undefined));
+			const possiblePoints = scoredQuestions.reduce((total, question) => total + question.points, 0);
+			const earnedPoints = scoredQuestions.reduce((total, question) => {
+				const selected = answers.get(question.id);
+				return total + (question.options.find(option => option.id === selected)?.isCorrect ? question.points : 0);
+			}, 0);
+			const scoreText = scoredQuestions.length
+				? `Score: ${earnedPoints} of ${possiblePoints} points across ${scoredQuestions.length} scored questions.`
+				: 'A score is unavailable because this question bank has no answer key.';
+			feedback.setText(`Attempt complete. ${scoreText} No submission was sent to StrataLMS.`);
+			const results = player.createDiv({ cls: 'stratalms-assessment-results' });
+			results.createEl('h3', { text: 'Answer feedback' });
+			questions.forEach((question, index) => {
+				const result = results.createDiv({ cls: 'stratalms-assessment-result' });
+				result.createEl('h4', { text: `${index + 1}. ${question.text}` });
+				const selectedId = answers.get(question.id);
+				const selectedOption = question.options.find(option => option.id === selectedId);
+				if (selectedOption) {
+					const correct = selectedOption.isCorrect;
+					result.createEl('p', { text: `Your answer: ${selectedOption.text}${correct === undefined ? '' : correct ? ' · Correct' : ' · Incorrect'}` });
+				} else {
+					result.createEl('p', { text: `Your answer: ${answers.get(question.id)}` });
+				}
+				if (question.options.some(option => option.feedback)) {
+					result.createEl('h5', { text: 'Choices Rationalization' });
+				}
+				for (const option of question.options) {
+					if (!option.feedback) continue;
+					const selected = option.id === selectedId;
+					const correct = option.isCorrect === true;
+					const selectedStatus = selected && option.isCorrect !== undefined
+						? option.isCorrect ? ' · Your answer is correct' : ' · Your answer is incorrect'
+						: '';
+					const detail = result.createDiv({
+						cls: `stratalms-assessment-option-feedback${selected ? ' is-selected' : ''}${correct ? ' is-correct' : ''}`,
+					});
+					detail.createEl('span', { cls: 'stratalms-assessment-option-feedback-choice', text: option.text });
+					if (correct) detail.createEl('span', { cls: 'stratalms-assessment-correct-label', text: 'Correct answer' });
+					if (selected) detail.createEl('span', {
+						cls: `stratalms-assessment-selected-label${selected && !option.isCorrect && option.isCorrect !== undefined ? ' is-incorrect' : ''}`,
+						text: `Your choice${selectedStatus}`,
+					});
+					detail.createEl('p', { text: option.feedback });
+				}
+			});
 		});
 	}
 }

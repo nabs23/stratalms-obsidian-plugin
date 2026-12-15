@@ -56,6 +56,8 @@ export interface VideoDownloadStatus {
 export interface AssessmentQuestionOption {
 	id: string;
 	text: string;
+	feedback?: string;
+	isCorrect?: boolean;
 }
 
 export interface AssessmentQuestion {
