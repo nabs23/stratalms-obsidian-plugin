@@ -12,7 +12,7 @@ const { Platform, fixtureState } = await jiti.import('./fixtures/vault.mjs');
 
 function element(tag, options = {}) {
 	return {
-		tag, ...options, children: [], disabled: false,
+		tag, ...options, textContent: options.text, children: [], disabled: false,
 		createEl(childTag, childOptions) { const child = element(childTag, childOptions); this.children.push(child); return child; },
 		createDiv(childOptions) { return this.createEl('div', childOptions); },
 		createSpan(childOptions) { return this.createEl('span', childOptions); },
@@ -140,8 +140,8 @@ test('opens local flashcards in a mobile tab instead of a desktop pop-out', asyn
 
 test('renders article video controls from the vault without checking availability on note open', async () => {
 	const root = 'Library/school.example/Course';
-	const note = new TFile(`${root}/01 - Unit/01 - Article.md`);
-	note.parent = { parent: { path: root } };
+	const note = new TFile(`${root}/01 - Unit/01 - Article/index.md`);
+	note.parent = { parent: { parent: { path: root } } };
 	const processors = new Map();
 	let statusChecks = 0;
 	const plugin = {
@@ -160,8 +160,8 @@ test('renders article video controls from the vault without checking availabilit
 	fixtureState.requestCalls = 0;
 	const container = element('div');
 	let child;
-	await processors.get('stratalms-video')('', container, { sourcePath: note.path, addChild: value => { child = value; } });
-	assert.equal(container.children[1]?.children.some(item => item.tag === 'button' && item.text === 'Check video availability'), true);
+	await processors.get('stratalms-activity-tools')('stratalms-video', container, { sourcePath: note.path, addChild: value => { child = value; } });
+	assert.equal(container.children[0].children[0]?.children.some(item => item.tag === 'button' && item.textContent === 'Check video availability'), true);
 	assert.equal(statusChecks, 0);
 	assert.equal(fixtureState.requestCalls, 0);
 	assert.equal(child.domEvents.some(event => event.type === 'click'), true);
@@ -169,8 +169,8 @@ test('renders article video controls from the vault without checking availabilit
 
 test('serializes video removal with course backups and updates', async () => {
 	const root = 'Library/school.example/Course';
-	const note = new TFile(`${root}/01 - Unit/01 - Article.md`);
-	note.parent = { parent: { path: root } };
+	const note = new TFile(`${root}/01 - Unit/01 - Article/index.md`);
+	note.parent = { parent: { parent: { path: root } } };
 	const manifest = new TFile(`${root}/Data/manifest.json`);
 	const video = new TFile(`${root}/Assets/Videos/7.mp4`);
 	video.stat = { size: 1024 };
@@ -200,7 +200,7 @@ test('serializes video removal with course backups and updates', async () => {
 				stratalms: true, activity_type: 'ARTICLE', activity_id: '7', course_id: '3', instance: 'https://school.example',
 			} }) },
 		},
-		client: { hasToken: false },
+		client: { hasToken: true },
 		settings: { instanceUrl: 'https://school.example' },
 		registerView() {},
 		registerMarkdownCodeBlockProcessor: (name, processor) => processors.set(name, processor),
@@ -212,8 +212,8 @@ test('serializes video removal with course backups and updates', async () => {
 	registerStudyTools(plugin);
 	const container = element('div');
 	let child;
-	await processors.get('stratalms-video')('', container, { sourcePath: note.path, addChild: value => { child = value; } });
-	const remove = container.children[1].children.find(item => item.tag === 'button' && item.text === 'Remove downloaded video');
+	await processors.get('stratalms-activity-tools')('stratalms-video', container, { sourcePath: note.path, addChild: value => { child = value; } });
+	const remove = container.children[0].children[0].children.find(item => item.tag === 'button' && item.textContent === 'Delete downloaded video');
 	assert.ok(remove);
 	child.domEvents.find(event => event.element === remove && event.type === 'click').callback();
 	await new Promise(resolve => setTimeout(resolve, 0));
@@ -225,8 +225,8 @@ test('serializes video removal with course backups and updates', async () => {
 
 test('keeps the cached video when trash fails after removing its note embed', async () => {
 	const root = 'Library/school.example/Course';
-	const note = new TFile(`${root}/01 - Unit/01 - Article.md`);
-	note.parent = { parent: { path: root } };
+	const note = new TFile(`${root}/01 - Unit/01 - Article/index.md`);
+	note.parent = { parent: { parent: { path: root } } };
 	const manifest = new TFile(`${root}/Data/manifest.json`);
 	const video = new TFile(`${root}/Assets/Videos/7.mp4`);
 	video.stat = { size: 1024 };
@@ -254,7 +254,7 @@ test('keeps the cached video when trash fails after removing its note embed', as
 				stratalms: true, activity_type: 'ARTICLE', activity_id: '7', course_id: '3', instance: 'https://school.example',
 			} }) },
 		},
-		client: { hasToken: false }, settings: { instanceUrl: 'https://school.example' },
+		client: { hasToken: true }, settings: { instanceUrl: 'https://school.example' },
 		registerView() {},
 		registerMarkdownCodeBlockProcessor: (name, processor) => processors.set(name, processor),
 		async runCourseOperation(_courseId, _name, callback) { return callback(new AbortController().signal); },
@@ -262,21 +262,21 @@ test('keeps the cached video when trash fails after removing its note embed', as
 	registerStudyTools(plugin);
 	const container = element('div');
 	let child;
-	await processors.get('stratalms-video')('', container, { sourcePath: note.path, addChild: value => { child = value; } });
-	const remove = container.children[1].children.find(item => item.tag === 'button' && item.text === 'Remove downloaded video');
+	await processors.get('stratalms-activity-tools')('stratalms-video', container, { sourcePath: note.path, addChild: value => { child = value; } });
+	const remove = container.children[0].children[0].children.find(item => item.tag === 'button' && item.textContent === 'Delete downloaded video');
 	child.domEvents.find(event => event.element === remove && event.type === 'click').callback();
 	await new Promise(resolve => setTimeout(resolve, 0));
 	assert.equal(noteText.includes('stratalms:video:start'), false);
 	assert.equal(JSON.parse(manifestText).activities['7'].video_downloaded, false);
 	assert.equal(files.get(video.path), video);
 	assert.equal(remove.disabled, false);
-	assert.match(container.children[0].text, /Trash is unavailable/);
+	assert.match(fixtureState.notice, /Trash is unavailable/);
 });
 
 test('rejects a video download when the activity revision changed after status was checked', async () => {
 	const root = 'Library/school.example/Course';
-	const note = new TFile(`${root}/01 - Unit/01 - Article.md`);
-	note.parent = { parent: { path: root } };
+	const note = new TFile(`${root}/01 - Unit/01 - Article/index.md`);
+	note.parent = { parent: { parent: { path: root } } };
 	const manifest = new TFile(`${root}/Data/manifest.json`);
 	let manifestText = JSON.stringify({ course_id: '3', activities: { '7': { source_hash: 'revision-a' } } });
 	const processors = new Map();
@@ -301,8 +301,8 @@ test('rejects a video download when the activity revision changed after status w
 	registerStudyTools(plugin);
 	const container = element('div');
 	let child;
-	await processors.get('stratalms-video')('', container, { sourcePath: note.path, addChild: value => { child = value; } });
-	const controls = container.children[1];
+	await processors.get('stratalms-activity-tools')('stratalms-video', container, { sourcePath: note.path, addChild: value => { child = value; } });
+	const controls = container.children[0].children[0];
 	controls.querySelectorAll = selector => selector === 'button' ? controls.children.filter(item => item.tag === 'button') : [];
 	const statusButton = controls.children.find(item => item.tag === 'button');
 	const click = () => child.domEvents.find(event => event.element === statusButton && event.type === 'click').callback();
@@ -312,5 +312,5 @@ test('rejects a video download when the activity revision changed after status w
 	manifestText = JSON.stringify({ course_id: '3', activities: { '7': { source_hash: 'revision-b' } } });
 	click();
 	await new Promise(resolve => setTimeout(resolve, 0));
-	assert.match(container.children[0].text, /activity changed after the video status check/);
+	assert.match(fixtureState.notice, /activity changed after the video status check/);
 });

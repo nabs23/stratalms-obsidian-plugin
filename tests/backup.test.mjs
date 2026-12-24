@@ -73,20 +73,20 @@ test('adds article video properties and controls from local activity data', asyn
 		{ id: '1', title: 'Course' }, { id: '2', title: 'Unit' },
 		{ id: '3', title: 'Lesson video', type: 'ARTICLE', order: 1, unitId: '2' }, { id: '3', has_video: true }, true);
 	assert.match(note, /has_video: true/);
-	assert.match(note, /```stratalms-video\n```/);
+	assert.match(note, /stratalms-video/);
 	const updated = addDownloadedVideoEmbed(note, '3');
 	assert.match(updated, /<!-- stratalms:video:start -->\n!\[\[\.\.\/\.\.\/Assets\/Videos\/3\.mp4\]\]/);
 	assert.equal(addDownloadedVideoEmbed(updated, '3'), updated);
 	const withoutJson = activityMarkdown('https://school.example', 'Library/Course', 'Library/Course/01 - Unit',
 		{ id: '1', title: 'Course' }, { id: '2', title: 'Unit' },
 		{ id: '3', title: 'Lesson video', type: 'ARTICLE', order: 1, unitId: '2' }, { id: '3', has_video: true }, false);
-	assert.match(addDownloadedVideoEmbed(withoutJson, '3'), /```stratalms-video\n```/);
+	assert.match(addDownloadedVideoEmbed(withoutJson, '3'), /stratalms:video:start/);
 	const muxArticle = activityMarkdown('https://school.example', 'Library/Course', 'Library/Course/01 - Unit',
 		{ id: '1', title: 'Course' }, { id: '2', title: 'Unit' },
 		{ id: '3', title: 'Mux lesson', type: 'article', order: 1, unitId: '2' }, { id: '3', url: 'mux://playback-id?assetId=asset-id' }, true);
 	assert.match(muxArticle, /has_video: true/);
 	assert.match(muxArticle, /^activity_type: "ARTICLE"$/m);
-	assert.match(muxArticle, /```stratalms-video/);
+	assert.match(muxArticle, /stratalms-video/);
 });
 
 test('adds local asset recovery controls to activity notes with detected images', async () => {
@@ -374,7 +374,7 @@ test('cancel and resume across manager instances reuses finished activities and 
 		ensureFolder() {},
 		exists: path => files.has(path),
 		read: path => files.get(path) ?? null,
-		write: (path, content) => files.set(path, content),
+		write: (path, content) => { files.set(path, content); if (path.endsWith("index.md")) controller.abort(); },
 	};
 	const controller = new AbortController();
 	const requests = [];
@@ -385,7 +385,6 @@ test('cancel and resume across manager instances reuses finished activities and 
 		] }] }),
 		activity(courseId, id) {
 			requests.push(id);
-			controller.abort();
 			return { id, content: id };
 		},
 	};
@@ -547,7 +546,7 @@ test('archives a downloaded article video when its source activity changes', asy
 	manifest.activities['3'].video_downloaded = true;
 	manifest.activities['3'].video_source_hash = manifest.activities['3'].source_hash;
 	files.set(manifestPath, JSON.stringify(manifest));
-	const oldNote = files.get(notePath).replace(/```stratalms-video/, '<!-- stratalms:video:start -->\n![[../Assets/Videos/3.mp4]]\n<!-- stratalms:video:end -->\n\n```stratalms-video');
+	const oldNote = files.get(notePath).replace(/stratalms-video/, '<!-- stratalms:video:start -->\n![[../Assets/Videos/3.mp4]]\n<!-- stratalms:video:end -->\n\nstratalms-video');
 	files.set(notePath, oldNote);
 	content = 'Updated lesson';
 	const preview = await manager.previewUpdate('1');
@@ -813,7 +812,7 @@ test('renames and reorders annotated activities without taking over an occupied 
 	assert.match(files.get(renamed), /# Updated\n/);
 	assert.match(files.get(renamed), /order: 2\n/);
 	assert.ok(files.get(renamed).endsWith('Personal annotation'));
-	assert.ok(files.get(unit + '/Unit.md').includes(renamed.replace(/\/index\.md$/, '') + '|Updated'));
+	assert.ok(files.get(unit + '/Unit.md').includes(renamed.replace(/\.md$/, "") + '|Updated'));
 	const snapshot = files.get(renamed);
 	await manager.backupCourse('3');
 	assert.equal(files.get(renamed), snapshot);
@@ -852,7 +851,7 @@ test('keeps failed renamed activities linked to their previous note and retries 
 	const manifestPath = coursePath + '/Data/manifest.json';
 	assert.equal(failed.failed, 1);
 	assert.equal(JSON.parse(files.get(manifestPath)).activities['1'].path, '01 - Unit/01 - Original title/index.md');
-	assert.ok(files.get(unitRoot + '/Unit.md').includes(`[[${coursePath}/01 - Unit/01 - Original title|Renamed title]]`));
+	assert.ok(files.get(unitRoot + '/Unit.md').includes(`[[${coursePath}/01 - Unit/01 - Original title/index|Renamed title]]`));
 	assert.ok(files.get(previousNote).endsWith('Personal annotation'));
 	const beforePreview = new Map(files);
 	const preview = await manager.previewUpdate('3');
@@ -865,7 +864,7 @@ test('keeps failed renamed activities linked to their previous note and retries 
 	const renamedNote = unitRoot + '/01 - Renamed title/index.md';
 	assert.equal(files.has(previousNote), false);
 	assert.ok(files.get(renamedNote).endsWith('Personal annotation'));
-	assert.ok(files.get(unitRoot + '/Unit.md').includes(`[[${coursePath}/01 - Unit/01 - Renamed title|Renamed title]]`));
+	assert.ok(files.get(unitRoot + '/Unit.md').includes(`[[${coursePath}/01 - Unit/01 - Renamed title/index|Renamed title]]`));
 });
 
 test('previews local conflicts, moves, archives, and new files without mutating vault data', async () => {

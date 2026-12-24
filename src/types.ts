@@ -88,6 +88,9 @@ export interface BackupManifest {
 		run_id?: string;
 		header_hash?: string;
 		source_hash?: string;
+		backup_revision?: string;
+		backup_context?: string;
+		learning_ui_saved?: boolean;
 		local_hash?: string;
 		generated_hash?: string;
 		video_downloaded?: boolean;

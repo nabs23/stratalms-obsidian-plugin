@@ -13,7 +13,7 @@ export class TFolder {
 export class TFile {
 	constructor(path) { this.path = path; this.basename = path.split('/').pop().replace(/\.[^.]+$/, ''); }
 }
-export class Notice {}
+export class Notice { constructor(message) { fixtureState.notice = message; } }
 export class Component {
 	addChild(child) { return child; }
 	removeChild() {}

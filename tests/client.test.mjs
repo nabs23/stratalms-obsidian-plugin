@@ -104,7 +104,7 @@ test('checks backup identity before returning content to the writer', async () =
 
 test('loads signed media URLs from the authorized activity endpoint', async () => {
 	respondWith(({ url }) => {
-		assert.equal(new URL(url).pathname, '/api/v1/desktop/courses/1/activities/5');
+		assert.equal(new URL(url).pathname, '/api/v1/desktop/courses/1/activities/5/slides/images');
 		return { status: 200, json: { data: { id: 5, slides: [{ id: 8, image_url: 'https://storage.example/photo.jpg?signature=signed' }] } } };
 	});
 	assert.deepEqual(await client.activityMedia('1', '5'), {

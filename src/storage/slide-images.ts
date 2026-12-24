@@ -8,7 +8,7 @@ export async function readSlideImageFiles(app: import('obsidian').App, sourcePat
 	const root = note?.parent?.parent?.parent;
 	if (!(note instanceof TFile) || !root) throw new Error('Activity note is outside the course backup.');
 	const meta = app.metadataCache.getFileCache(note)?.frontmatter;
-	const id = meta?.activity_id;
+	const id: unknown = meta?.activity_id;
 	if (meta?.stratalms !== true || (typeof id !== 'string' && typeof id !== 'number')) throw new Error('Activity ID is missing from this note.');
 	const json = app.vault.getAbstractFileByPath(`${root.path}/Data/Activities/${id}.json`);
 	if (!(json instanceof TFile)) throw new Error('Saved activity JSON is missing. Enable Preserve activity JSON and update the course.');

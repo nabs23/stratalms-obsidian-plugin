@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createJiti } from 'jiti';
-import { fixtureState, TFile, TFolder } from './fixtures/vault.mjs';
+import { Modal, fixtureState, TFile, TFolder } from './fixtures/vault.mjs';
 
 const jiti = createJiti(import.meta.url, {
 	alias: { obsidian: fileURLToPath(new URL('./fixtures/vault.mjs', import.meta.url)) },
@@ -12,6 +12,9 @@ const { StrataSidebarView } = await jiti.import('../src/views/sidebar.ts');
 function createElement(tag, options = {}, elements = []) {
 	return {
 		tag, ...options, value: '', checked: false, disabled: false, children: [], dataset: {},
+		focus() {},
+		setAttribute() {},
+		addEventListener(type, callback) { this[type] = callback; },
 		appendText() {},
 		addClass() {},
 		classList: { add() {}, remove() {}, toggle() {} },
@@ -57,11 +60,17 @@ async function submitLogin(connect) {
 	view.plugin = { settings: { instanceUrl: 'https://school.example', email: 'learner@example.edu' }, connect };
 	view.render = () => {};
 	view.renderLogin(root, controls);
+	handlers[0].callback();
+	const modal = Modal.instances.at(-1);
+	modal.titleEl = { setText() {} };
+	modal.modalEl = { addClass() {} };
+	modal.contentEl = root;
+	modal.close = () => {};
+	modal.onOpen();
 	const password = elements.find(element => element.tag === 'input' && element.type === 'password');
-	const button = elements.find(element => element.tag === 'button');
-	const submit = handlers.find(handler => handler.element === button && handler.type === 'click');
+	const button = elements.find(element => element.tag === 'button' && element.click);
 	password.value = 'private-password';
-	submit.callback();
+	button.click();
 	await new Promise(resolve => setTimeout(resolve, 0));
 	return { password, button };
 }

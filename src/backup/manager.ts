@@ -17,10 +17,15 @@ import { backupDirectory, isActivityNotePath } from '../storage/paths';
 import { redactSensitiveText, sanitizeAssessmentForStorage, sanitizeForStorage } from '../storage/privacy';
 
 type BackupClient = Pick<StrataLMSClient, 'course' | 'tree' | 'activity'>
-	& Partial<Pick<StrataLMSClient, 'assessmentQuestions' | 'activityMedia'>>;
+	& Partial<Pick<StrataLMSClient, 'assessmentQuestions' | 'activityMedia' | 'activityBatch'>>;
 
 export class BackupManager {
-	constructor(private readonly client: BackupClient, private readonly store: VaultStore, private readonly settings: StrataLMSSettings) {}
+	constructor(
+		private readonly client: BackupClient,
+		private readonly store: VaultStore,
+		private readonly settings: StrataLMSSettings,
+		private readonly rendererVersion = '1',
+	) {}
 
 	async backupCourse(courseId: string, signal?: AbortSignal, onProgress?: (progress: BackupProgress) => void): Promise<BackupResult> {
 		return this.run(courseId, signal, undefined, onProgress);
@@ -153,6 +158,33 @@ export class BackupManager {
 		return { unlinked: unlinkedPaths.size, trashed, retained: references.size };
 	}
 
+	private async fetchActivities(courseId: string, ids: string[], limit: number, signal: AbortSignal | undefined, revisions: Map<string, string>): Promise<Map<string, PromiseSettledResult<Record<string, unknown>>>> {
+		const fetched = new Map<string, PromiseSettledResult<Record<string, unknown>>>();
+		try {
+			const batch = await this.client.activityBatch?.(courseId, ids, signal, revisions);
+			for (const [id, value] of batch ?? []) fetched.set(id, { status: 'fulfilled', value });
+		} catch (reason) {
+			for (const id of ids) fetched.set(id, { status: 'rejected', reason });
+			return fetched;
+		}
+		const missing = ids.filter(id => !fetched.has(id));
+		for (let start = 0; start < missing.length && !signal?.aborted; start += limit) {
+			const group = missing.slice(start, start + limit);
+			const responses = await Promise.allSettled(group.map(async id => this.client.activity(courseId, id, signal)));
+			group.forEach((id, index) => {
+				const response = responses[index];
+				if (response) fetched.set(id, response);
+			});
+		}
+		return fetched;
+	}
+
+	private async hasSavedActivityFiles(root: string, id: string, entry: BackupManifest['activities'][string] | undefined): Promise<boolean> {
+		if (entry?.status !== 'complete' || !this.store.exists || !await this.store.exists(`${root}/${entry.path}`)) return false;
+		if (this.settings.preserveActivityJson && !await this.store.exists(`${root}/Data/Activities/${id}.json`)) return false;
+		return !entry.learning_ui_saved || await this.store.exists(`${root}/${entry.path.replace(/\/index\.md$/, '/learning-ui.html')}`);
+	}
+
 	private async run(courseId: string, signal?: AbortSignal, preview?: UpdatePreview, onProgress?: (progress: BackupProgress) => void): Promise<BackupResult> {
 		const directory = backupDirectory(this.settings.backupDirectory);
 		const course = await this.client.course(courseId, signal);
@@ -180,7 +212,7 @@ export class BackupManager {
 		if (previous) {
 			for (const entry of Object.values(previous.activities)) entry.assets = await normalizeAssetKeys(entry.assets);
 		}
-		const treeHash = await hashText(JSON.stringify([tree, this.settings.preserveActivityJson]));
+		const treeHash = await hashText(JSON.stringify([tree, this.settings.preserveActivityJson, this.settings.autoDownloadImages, this.rendererVersion]));
 		const resumableRun = !preview && previous?.pending_run?.tree_hash === treeHash ? previous.pending_run : undefined;
 		const run = resumableRun ?? { id: crypto.randomUUID(), tree_hash: treeHash };
 		if (preview) preview.resuming = !!previous?.pending_run;
@@ -233,30 +265,30 @@ export class BackupManager {
 			if (!preview) await this.store.ensureFolder(unitRoot);
 			const links: string[] = [];
 			const sorted = unit.activities.slice().sort((a, b) => a.order - b.order);
+			const backupContext = await hashText(JSON.stringify([
+				this.rendererVersion, root, course.title, unit.id, unit.title, unitRoot, this.settings.preserveActivityJson,
+				sorted.map(item => [item.id, item.title, item.type, item.order]),
+			]));
 			const limit = this.settings.concurrentDownloads === undefined ? 1 : downloadLimit(this.settings.concurrentDownloads);
+			const batchSize = this.client.activityBatch ? 20 : limit;
 			let fetched = new Map<string, PromiseSettledResult<Record<string, unknown>>>();
 			for (const [ai, activity] of sorted.entries()) {
-				if (limit > 1 && ai % limit === 0) {
-					fetched = new Map();
-					const batch: typeof sorted = [];
-					for (const item of sorted.slice(ai, ai + limit)) {
+				if (ai % batchSize === 0) {
+					const ids: string[] = [];
+					const revisions = new Map<string, string>();
+					for (const item of sorted.slice(ai, ai + batchSize)) {
 						const saved = previous?.activities[item.id];
-						const noteExists = saved?.path ? await this.store.exists(`${root}/${saved.path}`) : false;
-						const jsonExists = !this.settings.preserveActivityJson
-							|| await this.store.exists(`${root}/Data/Activities/${item.id}.json`);
-						if (!(saved?.run_id === run.id && saved.status === 'complete' && noteExists && jsonExists)) batch.push(item);
-					}
-					const results = await Promise.allSettled(batch.map(item => this.client.activity(courseId, item.id, signal)));
-					batch.forEach((item, offset) => {
-						const response = results[offset];
-						if (response) fetched.set(item.id, response);
-					});
-					if (signal?.aborted) {
-						for (const [offset, item] of batch.entries()) {
-							const response = results[offset];
-							if (response?.status === 'fulfilled') fetched.set(item.id, response);
+						const localFilesPresent = saved?.run_id === run.id || saved?.backup_context === backupContext
+							? await this.hasSavedActivityFiles(root, item.id, saved) : false;
+						if (localFilesPresent && saved?.run_id === run.id) continue;
+						ids.push(item.id);
+						if (localFilesPresent && !this.settings.autoDownloadImages && !saved?.video_downloaded
+							&& saved?.backup_context === backupContext && typeof saved.backup_revision === 'string'
+							&& /^[a-f0-9]{64}$/.test(saved.backup_revision)) {
+							revisions.set(item.id, saved.backup_revision);
 						}
 					}
+					fetched = ids.length ? await this.fetchActivities(courseId, ids, limit, signal, revisions) : new Map<string, PromiseSettledResult<Record<string, unknown>>>();
 				}
 				if (signal?.aborted) { await checkpoint(); throw new Error('Backup cancelled. Back up the course again to resume.'); }
 				const id = activity.id;
@@ -267,19 +299,26 @@ export class BackupManager {
 				const link = activityLink(root, path, activity.title);
 				links.push(link);
 				try {
-					if (old?.run_id === run.id && old.status === 'complete' && old.path === path && await this.store.exists(`${root}/${path}`) && (!this.settings.preserveActivityJson || await this.store.exists(`${root}/Data/Activities/${id}.json`))) {
+					if (old?.run_id === run.id && old.path === path && await this.hasSavedActivityFiles(root, id, old)) {
 						skipped.push(id);
 						processedActivities++;
 						reportProgress();
 						continue;
 					}
-					let data: Record<string, unknown>;
-					if (limit > 1) {
-						const response = fetched.get(id);
-						if (!response) throw new Error('Activity response was unavailable.');
-						if (response.status === 'rejected') throw response.reason;
-						data = response.value;
-					} else data = await this.client.activity(courseId, id, signal);
+					const response = fetched.get(id);
+					if (response?.status === 'rejected') throw response.reason;
+					const batchData = response?.value;
+					if (batchData?.not_modified === true && old?.path === path && old.backup_revision === batchData.backup_revision
+						&& await this.hasSavedActivityFiles(root, id, old)) {
+						skipped.push(id);
+						processedActivities++;
+						reportProgress();
+						continue;
+					}
+					let data = batchData && batchData.not_modified !== true ? batchData : await this.client.activity(courseId, id, signal);
+					const { backup_revision: revision, assessment_question_bank: bundledQuestions, ...activityData } = data;
+					const backupRevision = typeof revision === 'string' && /^[a-f0-9]{64}$/.test(revision) ? revision : undefined;
+					if (backupRevision) data = activityData;
 					if (this.settings.autoDownloadImages && this.client.activityMedia && hasSlideImageUrls(data)) {
 						try {
 							data = mergeResolvedSlideImages(data, await this.client.activityMedia(courseId, id, signal));
@@ -293,9 +332,13 @@ export class BackupManager {
 						data = sanitizeAssessmentForStorage(data) as Record<string, unknown>;
 						delete data.assessment_question_bank;
 						try {
-							if (!this.client.assessmentQuestions) throw new Error('Question backup endpoint is unavailable.');
-							const bank = await this.client.assessmentQuestions(courseId, id, signal);
-							data = { ...data, assessment_question_bank: normalizeAssessmentQuestions(bank.questions) };
+							if (backupRevision && Array.isArray(bundledQuestions)) {
+								data = { ...data, assessment_question_bank: normalizeAssessmentQuestions(bundledQuestions) };
+							} else {
+								if (!this.client.assessmentQuestions) throw new Error('Question backup endpoint is unavailable.');
+								const bank = await this.client.assessmentQuestions(courseId, id, signal);
+								data = { ...data, assessment_question_bank: normalizeAssessmentQuestions(bank.questions) };
+							}
 						} catch (error) {
 							if (signal?.aborted) throw new Error('Backup cancelled. Back up the course again to resume.');
 							const message = error instanceof Error ? error.message : 'Question bank unavailable.';
@@ -385,6 +428,9 @@ export class BackupManager {
 					manifest.activities[id] = {
 						path, status: 'complete', run_id: run.id, source_hash: sourceHash,
 						generated_hash: merged.generatedHash, header_hash: note.headerHash, assets,
+						backup_revision: !merged.conflict && !this.settings.autoDownloadImages ? backupRevision : undefined,
+						backup_context: backupContext,
+						learning_ui_saved: !!learningUiHtml,
 						assets_source_hash: assetsSourceHash,
 						video_downloaded: videoDownloaded || !!keepConflictedVideo,
 						video_source_hash: videoDownloaded ? (oldVideoSourceHash ?? sourceHash) : keepConflictedVideo ? oldVideoSourceHash : undefined,

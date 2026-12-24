@@ -28,13 +28,14 @@ test('connects, loads authorized courses, and persists only an optional session 
 		throw new Error(`Unexpected request: ${options.method} ${url.pathname}`);
 	};
 	const plugin = Object.create(StrataLMSPlugin.prototype);
+	plugin.manifest = { version: "1.0.5" };
 	plugin.sessionGeneration = 0;
 	plugin.settings = {
 		instanceUrl: '', email: '', accessToken: '', rememberDevice: false,
 		backupDirectory: 'Library', autoDownloadImages: true, preserveActivityJson: true,
 		archiveRemovedActivities: true, concurrentDownloads: 4,
 	};
-	plugin.app = { vault: {}, fileManager: {} };
+	plugin.app = { vault: {}, fileManager: {}, workspace: { getLeavesOfType: () => [] } };
 	plugin.renderSidebars = () => {};
 	plugin.saveSettings = async () => saved.push({ ...plugin.settings });
 

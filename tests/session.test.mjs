@@ -13,6 +13,8 @@ test('ignores course results that return after sign-out', async () => {
 	let resolveCourses;
 	const coursesRequest = new Promise(resolve => { resolveCourses = resolve; });
 	const plugin = Object.create(StrataLMSPlugin.prototype);
+	plugin.manifest = { version: "1.0.5" };
+	plugin.app = { workspace: { getLeavesOfType: () => [] } };
 	plugin.sessionGeneration = 0;
 	plugin.client = {
 		hasToken: true,
@@ -45,7 +47,7 @@ test('discards an update preview that returns after the session changes', async 
 	plugin.sessionGeneration = 4;
 	plugin.client = { hasToken: true };
 	plugin.settings = { backupDirectory: 'Library' };
-	plugin.app = {};
+	plugin.app = { workspace: { getLeavesOfType: () => [] } };
 	plugin.withCourseOperation = () => previewRequest;
 	Modal.instances.length = 0;
 
@@ -57,12 +59,12 @@ test('discards an update preview that returns after the session changes', async 
 	assert.equal(Modal.instances.length, 0);
 });
 
-test('does not apply an update preview after the session changes', async () => {
+test("does not apply an update preview after the session changes", async () => {
 	const plugin = Object.create(StrataLMSPlugin.prototype);
 	plugin.sessionGeneration = 7;
 	plugin.client = { hasToken: true };
 	plugin.settings = { backupDirectory: 'Library' };
-	plugin.app = {};
+	plugin.app = { workspace: { getLeavesOfType: () => [] } };
 	plugin.withCourseOperation = async () => ({ coursePath: 'Library/Course', changes: [], warnings: [], unchanged: 0, resuming: true });
 	plugin.backupCourse = async () => assert.fail('A stale preview must not start an update.');
 	Modal.instances.length = 0;
@@ -78,8 +80,10 @@ test('serializes a video operation against course backups', async () => {
 	let release;
 	const waiting = new Promise(resolve => { release = resolve; });
 	const plugin = Object.create(StrataLMSPlugin.prototype);
+	plugin.manifest = { version: "1.0.5" };
+	plugin.app = { workspace: { getLeavesOfType: () => [] } };
 	plugin.backupController = undefined;
-	plugin.app = {};
+	plugin.app = { workspace: { getLeavesOfType: () => [] } };
 	plugin.renderSidebars = () => {};
 	plugin.clearExpiredSession = async () => {};
 	const video = plugin.runCourseOperation('course-1', 'video download', async () => waiting);

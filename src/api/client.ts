@@ -19,6 +19,8 @@ export function normalizeInstanceUrl(value: string): string {
 
 export class StrataLMSClient {
 	private token = '';
+	private supportsActivityBatch = true;
+	private supportsSlideImageUrls = true;
 
 	constructor(private readonly instanceUrl: string) {}
 
@@ -59,7 +61,7 @@ export class StrataLMSClient {
 		const courses = new Map<string, StrataCourse>();
 		let page = 1;
 		while (true) {
-			const response = await this.get(`/api/v1/desktop/courses?per_page=100&page=${page}`);
+			const response = await this.get(`/api/v1/desktop/courses?per_page=100&page=${page}&summary=1`);
 			for (const course of arrayFrom(response, 'courses')) {
 				const id = identifier(course, 'course');
 				courses.set(id, { ...course, id, title: stringValue(course, 'title', 'name') ?? `Course ${id}` });
@@ -118,8 +120,47 @@ export class StrataLMSClient {
 		return data;
 	}
 
+	async activityBatch(courseId: string, ids: string[], signal?: AbortSignal, revisions = new Map<string, string>()): Promise<Map<string, JsonObject> | undefined> {
+		if (!this.supportsActivityBatch) return;
+		const query = new URLSearchParams();
+		for (const id of ids) query.append('ids[]', id);
+		query.set('include_questions', '1');
+		for (const [id, revision] of revisions) query.set(`revisions[${id}]`, revision);
+		let response: unknown;
+		try {
+			response = await this.get(`/api/v1/desktop/courses/${encodeURIComponent(courseId)}/activities/backup?${query}`, signal);
+		} catch (error) {
+			if (!(error instanceof HttpError)) throw error;
+			if (error.status === 413) return;
+			if (error.status !== 404 && error.status !== 405) throw error;
+			this.supportsActivityBatch = false;
+			return;
+		}
+		const requested = new Set(ids);
+		const activities = new Map<string, JsonObject>();
+		for (const activity of arrayFrom(response, 'backup activities')) {
+			const id = identifier(activity, 'activity');
+			if (!requested.has(id) || activities.has(id)) throw new Error('Invalid activity batch from StrataLMS.');
+			if (activity.not_modified === true && (!revisions.has(id) || revisions.get(id) !== activity.backup_revision)) {
+				throw new Error('StrataLMS returned an unexpected activity revision.');
+			}
+			activities.set(id, activity);
+		}
+		return activities;
+	}
+
 	async activityMedia(courseId: string, activityId: string, signal?: AbortSignal): Promise<JsonObject> {
 		const path = `/api/v1/desktop/courses/${encodeURIComponent(courseId)}/activities/${encodeURIComponent(activityId)}`;
+		if (this.supportsSlideImageUrls) {
+			try {
+				const data = unwrap(await this.get(`${path}/slides/images`, signal));
+				checkIdentity(data, 'activity', activityId);
+				return data;
+			} catch (error) {
+				if (!(error instanceof HttpError) || (error.status !== 404 && error.status !== 405)) throw error;
+				this.supportsSlideImageUrls = false;
+			}
+		}
 		const data = unwrap(await this.get(path, signal));
 		checkIdentity(data, 'activity', activityId);
 		return data;

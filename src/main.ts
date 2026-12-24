@@ -50,7 +50,7 @@ export default class StrataLMSPlugin extends Plugin {
 		this.register(() => { unloading = true; this.cancelActiveOperation(); });
 		this.client = new StrataLMSClient(this.settings.instanceUrl);
 		if (this.settings.accessToken) this.client.setToken(this.settings.accessToken);
-		this.backupManager = new BackupManager(this.client, new VaultStore(this.app.vault, this.app.fileManager), this.settings);
+		this.backupManager = new BackupManager(this.client, new VaultStore(this.app.vault, this.app.fileManager), this.settings, this.manifest.version);
 		registerStudyTools(this);
 		this.registerView(STRATALMS_VIEW, (leaf) => new StrataSidebarView(leaf, this));
 		this.addRibbonIcon('graduation-cap', 'Open StrataLMS', () => void this.activateView());
@@ -77,7 +77,7 @@ export default class StrataLMSPlugin extends Plugin {
 		this.settings.rememberDevice = rememberDevice;
 		this.settings.accessToken = rememberDevice ? session.token : '';
 		await this.saveSettings();
-		this.backupManager = new BackupManager(this.client, new VaultStore(this.app.vault, this.app.fileManager), this.settings);
+		this.backupManager = new BackupManager(this.client, new VaultStore(this.app.vault, this.app.fileManager), this.settings, this.manifest.version);
 		await this.refreshCourses().catch(showError);
 		new Notice('Connected to StrataLMS.');
 	}

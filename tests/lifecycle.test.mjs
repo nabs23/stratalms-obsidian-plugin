@@ -16,6 +16,7 @@ test('loads with StrataLMS registrations and no startup network request', async 
 	const cleanups = [];
 	let layoutReadyCallback;
 	const plugin = Object.create(StrataLMSPlugin.prototype);
+	plugin.manifest = { version: "1.0.5" };
 	plugin.loadData = async () => null;
 	plugin.saveData = async () => {};
 	plugin.register = cleanup => cleanups.push(cleanup);
@@ -37,7 +38,7 @@ test('loads with StrataLMS registrations and no startup network request', async 
 
 	assert.deepEqual(commands.map(command => command.id), ['open', 'refresh-courses', 'sign-out']);
 	assert.deepEqual(views.sort(), ['stratalms-assessment', 'stratalms-flashcards', 'stratalms-html-slides', 'stratalms-learning-ui', 'stratalms-mindmap', 'stratalms-practice', 'stratalms-sidebar', 'stratalms-slides']);
-	assert.deepEqual(processors.sort(), ['stratalms-activity-tools', 'stratalms-assessment', 'stratalms-assets', 'stratalms-html-slides', 'stratalms-inline-video', 'stratalms-learning-ui', 'stratalms-mindmap', 'stratalms-practice', 'stratalms-slide-audio', 'stratalms-slides', 'stratalms-tools', 'stratalms-video']);
+	assert.deepEqual(processors.sort(), ['stratalms-activity-tools', 'stratalms-assessment', 'stratalms-assets', 'stratalms-html-slides', 'stratalms-inline-video', 'stratalms-learning-ui', 'stratalms-mindmap', 'stratalms-practice', 'stratalms-slide-audio', 'stratalms-slide-images', 'stratalms-slides', 'stratalms-tools', 'stratalms-video']);
 	assert.equal(plugin.client.hasToken, false);
 	assert.equal(fixtureState.requestCalls, 0);
 	assert.equal(typeof layoutReadyCallback, 'function');
