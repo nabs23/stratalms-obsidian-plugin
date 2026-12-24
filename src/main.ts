@@ -93,6 +93,11 @@ export default class StrataLMSPlugin extends Plugin {
 		this.settings.accessToken = '';
 		await this.saveSettings();
 		this.renderSidebars();
+		for (const leaf of this.app.workspace.getLeavesOfType('markdown')) {
+			if (leaf.view instanceof MarkdownView && leaf.view.getMode() === 'preview') {
+				leaf.view.previewMode.rerender(true);
+			}
+		}
 		if (showNotice) new Notice('Signed out of StrataLMS.');
 	}
 

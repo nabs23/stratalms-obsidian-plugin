@@ -33,7 +33,7 @@ export const STRATA_THEMES: { value: StrataTheme; label: string }[] = [
 export const DEFAULT_SETTINGS: StrataLMSSettings = {
 	theme: 'default',
 	instanceUrl: '', email: '', accessToken: '', rememberDevice: false,
-	backupDirectory: 'StrataLMS', autoDownloadImages: true, preserveActivityJson: true,
+	backupDirectory: 'StrataLMS', autoDownloadImages: false, preserveActivityJson: true,
 	archiveRemovedActivities: true,
 	concurrentDownloads: DEFAULT_DOWNLOADS,
 	hideNoteProperties: true,

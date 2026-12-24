@@ -21,7 +21,7 @@ import { ASSESSMENT_VIEW, AssessmentView } from '../views/assessment';
 export function registerStudyTools(plugin: StrataLMSPlugin): void {
 	const tools = new Map<string, MarkdownPostProcessor>();
 	plugin.registerMarkdownCodeBlockProcessor('stratalms-activity-tools', (source, el, ctx) =>
-		renderActivityToolRow(el, ctx, source.trim().split(/\s+/), tools));
+		renderActivityToolRow(plugin, el, ctx, source.trim().split(/\s+/), tools));
 	const registerTool = (name: string, render: MarkdownPostProcessor) => {
 		tools.set(name, render);
 		plugin.registerMarkdownCodeBlockProcessor(name, async (_source, el, ctx) => {
@@ -34,7 +34,7 @@ export function registerStudyTools(plugin: StrataLMSPlugin): void {
 				await render(el, ctx);
 				return;
 			}
-			if (legacy[0] === name) await renderActivityToolRow(el, ctx, legacy, tools);
+			if (legacy[0] === name) await renderActivityToolRow(plugin, el, ctx, legacy, tools);
 			else el.hidden = true;
 		});
 	};
@@ -115,6 +115,7 @@ export function registerStudyTools(plugin: StrataLMSPlugin): void {
 		} catch (error) { el.createEl('small', { text: error instanceof Error ? error.message : 'Could not render activity video.' }); }
 	});
 	registerTool('stratalms-slide-audio', async (el, ctx) => {
+		if (!plugin.client.hasToken) return;
 		el.addClass('stratalms-activity-tool');
 		const button = el.createEl('button', { text: 'Download slide audio', cls: 'stratalms-activity-tool-button' });
 		styleToolButton(button, 'download');
@@ -152,6 +153,7 @@ export function registerStudyTools(plugin: StrataLMSPlugin): void {
 		}
 	});
 	registerTool('stratalms-slide-images', async (el, ctx) => {
+		if (!plugin.client.hasToken) return;
 		el.addClass('stratalms-activity-tool');
 		const button = el.createEl('button', { text: 'Download slide images', cls: 'stratalms-activity-tool-button' });
 		styleToolButton(button, 'download');
@@ -267,6 +269,7 @@ export function registerStudyTools(plugin: StrataLMSPlugin): void {
 	// Consume legacy image-control blocks so their old course/activity payload is never shown as code.
 	plugin.registerMarkdownCodeBlockProcessor('stratalms-assets', () => {});
 	registerTool('stratalms-video', async (el, ctx) => {
+		if (!plugin.client.hasToken) return;
 		el.addClass('stratalms-video-tool');
 		try {
 			const local = await readLocalVideo(plugin.app, ctx.sourcePath);
@@ -373,6 +376,7 @@ function videoFailureMessage(error: unknown, stage: 'availability' | 'download' 
 }
 
 async function renderActivityToolRow(
+	plugin: StrataLMSPlugin,
 	el: HTMLElement,
 	ctx: Parameters<MarkdownPostProcessor>[1],
 	names: string[],
@@ -384,6 +388,7 @@ async function renderActivityToolRow(
 	// Older assessment notes included both launchers in the same row.
 	if (toolNames.has('stratalms-assessment')) toolNames.delete('stratalms-practice');
 	for (const name of toolNames) {
+		if (!plugin.client.hasToken && ['stratalms-slide-audio', 'stratalms-slide-images', 'stratalms-video'].includes(name)) continue;
 		const render = tools.get(name);
 		if (render) pending.push(Promise.resolve(render(row.createDiv(), ctx)).then(() => undefined));
 	}

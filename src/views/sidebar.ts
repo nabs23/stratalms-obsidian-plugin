@@ -1,4 +1,4 @@
-import { Component, ItemView, Notice, setIcon, WorkspaceLeaf } from 'obsidian';
+import { Component, ItemView, Modal, Notice, setIcon, WorkspaceLeaf } from 'obsidian';
 import type StrataLMSPlugin from '../main';
 import { rebuildOfflineCourse } from '../backup/rebuild';
 import { findOfflineCourses } from '../storage/offline';
@@ -7,6 +7,45 @@ import { showError, VaultStore } from '../storage/vault';
 import type { BackupProgress } from '../types';
 
 export const STRATALMS_VIEW = 'stratalms-sidebar';
+
+class StrataLoginModal extends Modal {
+	constructor(app: import('obsidian').App, private readonly plugin: StrataLMSPlugin, private readonly onConnected: () => void) { super(app); }
+
+	onOpen(): void {
+		this.titleEl.setText('Connect to StrataLMS');
+		this.modalEl.addClass('stratalms-login-modal');
+		const form = this.contentEl.createDiv({ cls: 'stratalms-login stratalms-login-card' });
+		const intro = form.createDiv({ cls: 'stratalms-login-intro' });
+		intro.createDiv({ cls: 'stratalms-login-mark', text: 'S' });
+		const copy = intro.createDiv();
+		copy.createEl('h3', { text: 'Connect your learning space' });
+		copy.createEl('p', { text: 'Sign in to browse courses and create local backups.' });
+		const instanceLabel = form.createEl('label', { text: 'Instance URL', cls: 'stratalms-login-field' });
+		const instance = instanceLabel.createEl('input', { type: 'url', placeholder: 'https://lms.example.edu' });
+		instance.value = this.plugin.settings.instanceUrl;
+		instance.setAttribute('aria-label', 'Instance URL');
+		const emailLabel = form.createEl('label', { text: 'Email address', cls: 'stratalms-login-field' });
+		const email = emailLabel.createEl('input', { type: 'email', placeholder: 'name@example.edu' });
+		email.value = this.plugin.settings.email;
+		const passwordLabel = form.createEl('label', { text: 'Password', cls: 'stratalms-login-field' });
+		const password = passwordLabel.createEl('input', { type: 'password', placeholder: 'Enter your password' });
+		const remember = form.createEl('label', { cls: 'stratalms-remember-device' });
+		const checkbox = remember.createEl('input', { type: 'checkbox' });
+		checkbox.checked = this.plugin.settings.rememberDevice;
+		remember.appendText(' Remember this device');
+		const button = form.createEl('button', { text: 'Connect to StrataLMS', cls: 'stratalms-login-submit' });
+		button.addClass('mod-cta');
+		button.addEventListener('click', () => {
+			button.disabled = true;
+			void this.plugin.connect(instance.value, email.value, password.value, checkbox.checked)
+				.then(() => { password.value = ''; this.close(); this.onConnected(); })
+				.catch(error => { password.value = ''; showError(error); button.disabled = false; });
+		});
+		instance.focus();
+	}
+
+	onClose(): void { this.contentEl.empty(); }
+}
 
 export class StrataSidebarView extends ItemView {
 	private filter = '';
@@ -189,52 +228,8 @@ export class StrataSidebarView extends ItemView {
 	}
 
 	private renderLogin(root: HTMLElement, controls: Component): void {
-		const form = root.createDiv({ cls: 'stratalms-login' });
-		form.createEl('p', {
-			text: 'Connect to StrataLMS to browse and back up your courses.',
-		});
-		const instance = form.createEl('input', {
-			type: 'url',
-			placeholder: 'https://lms.example.edu',
-		});
-		instance.value = this.plugin.settings.instanceUrl;
-		const email = form.createEl('input', {
-			type: 'email',
-			placeholder: 'Email address',
-		});
-		email.value = this.plugin.settings.email;
-		const password = form.createEl('input', {
-			type: 'password',
-			placeholder: 'Password',
-		});
-		const remember = form.createEl('label', {
-			cls: 'stratalms-remember-device',
-		});
-		const checkbox = remember.createEl('input', { type: 'checkbox' });
-		checkbox.checked = this.plugin.settings.rememberDevice;
-		remember.appendText(' Remember this device');
-		const button = this.iconButton(form, {
-			text: 'Connect to StrataLMS',
-		}, 'log-in');
-		controls.registerDomEvent(button, 'click', () => {
-			void (async () => {
-				button.disabled = true;
-				try {
-					await this.plugin.connect(
-						instance.value,
-						email.value,
-						password.value,
-						checkbox.checked,
-					);
-					password.value = '';
-					this.render();
-				} catch (error) {
-					password.value = '';
-					showError(error);
-					button.disabled = false;
-				}
-			})();
-		});
+		const button = this.iconButton(root, { text: 'Connect to StrataLMS' }, 'log-in');
+		controls.registerDomEvent(button, 'click', () => new StrataLoginModal(this.app, this.plugin, () => this.render()).open());
 	}
 
 	private renderCourses(root: HTMLElement, controls: Component): void {

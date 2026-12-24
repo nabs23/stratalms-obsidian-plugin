@@ -166,8 +166,18 @@ body.theme-light.stratalms-theme-obuntu {
 .stratalms-login {
 	display: flex;
 	flex-direction: column;
-	gap: 0.55rem;
+	gap: 0.9rem;
 }
+
+.stratalms-login-modal { width: min(32rem, calc(100vw - 2rem)); }
+.stratalms-login-card { padding: 0.25rem 0 0.5rem; }
+.stratalms-login-intro { display: flex; align-items: center; gap: 0.9rem; margin-bottom: 0.3rem; }
+.stratalms-login-mark { width: 2.8rem; height: 2.8rem; flex: 0 0 auto; display: grid; place-items: center; border-radius: 0.85rem; background: color-mix(in srgb, var(--interactive-accent) 16%, var(--background-secondary)); color: var(--interactive-accent); font-size: 1.35rem; font-weight: 800; }
+.stratalms-login-intro h3 { margin: 0 0 0.2rem; font-size: 1.05rem; }
+.stratalms-login-intro p { margin: 0; color: var(--text-muted); font-size: var(--font-ui-small); }
+.stratalms-login-field { display: flex; flex-direction: column; gap: 0.35rem; color: var(--text-muted); font-size: var(--font-ui-small); font-weight: 600; }
+.stratalms-login-field input { box-sizing: border-box; width: 100%; min-height: 2.6rem; padding: 0.55rem 0.7rem; border-radius: var(--radius-m); }
+.stratalms-login-submit { width: 100%; min-height: 2.7rem; margin-top: 0.15rem; font-weight: 650; }
 
 .stratalms-login > p {
 	margin: 0 0 0.25rem;
@@ -450,7 +460,7 @@ body.stratalms-hide-inline-title .inline-title {
 .stratalms-activity-tool-status { max-width: 100%; color: var(--text-muted); font-size: var(--font-ui-smaller); font-weight: 400; white-space: normal; overflow-wrap: anywhere; }
 .stratalms-activity-tool-button:hover { background: var(--background-modifier-hover); border-color: var(--interactive-accent); transform: translateY(-1px); }
 .stratalms-activity-tool-button:active { transform: translateY(0); box-shadow: none; }
-.stratalms-activity-tool-button:disabled { opacity: 0.55; cursor: wait; }
+.stratalms-activity-tool-button:disabled { opacity: 0.55; cursor: default; }
 .stratalms-activity-tool-button:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 2px; }
 .stratalms-markmap-toolbar { display: flex; gap: 0.5rem; margin-bottom: 0.75rem; }
 .stratalms-markmap-toolbar input { flex: 1; }
