@@ -45,6 +45,12 @@ export function registerStudyTools(plugin: StrataLMSPlugin): void {
 		ctx.addChild(child);
 		const button = el.createEl('button', { text: 'Open styled content', cls: 'stratalms-activity-tool-button' });
 		styleToolButton(button, 'book-open');
+		const localHtml = plugin.app.vault.getAbstractFileByPath(htmlPath);
+		const note = plugin.app.vault.getAbstractFileByPath(ctx.sourcePath);
+		const meta = note instanceof TFile ? plugin.app.metadataCache.getFileCache(note)?.frontmatter : undefined;
+		const canFetchHtml = !!meta?.course_id && !!meta.activity_id && plugin.client.hasToken;
+		button.disabled = !(localHtml instanceof TFile) && !canFetchHtml;
+		if (button.disabled) button.title = 'Styled activity HTML is unavailable offline. Back up the course while connected.';
 		child.registerDomEvent(button, 'click', () => {
 			button.disabled = true;
 			void (async () => {
