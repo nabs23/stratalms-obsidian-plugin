@@ -10,6 +10,7 @@ import { HTML_SLIDES_VIEW, HtmlSlidesView } from '../views/html-slides';
 import { showError } from '../storage/vault';
 import { downloadVideo } from '../storage/video';
 import { downloadSlideAudios, readSlideAudioState } from '../storage/slide-audio';
+import { downloadSlideImages, readSlideImageFiles } from '../storage/slide-images';
 import { normalizeInstanceUrl } from '../api/client';
 import { activityHeaderHash } from '../backup/merge';
 import { addDownloadedVideoEmbed, removeDownloadedVideoEmbed } from '../converters/notes';
@@ -24,6 +25,7 @@ export function registerStudyTools(plugin: StrataLMSPlugin): void {
 	const registerTool = (name: string, render: MarkdownPostProcessor) => {
 		tools.set(name, render);
 		plugin.registerMarkdownCodeBlockProcessor(name, async (_source, el, ctx) => {
+			if (name === 'stratalms-video') { el.hidden = true; return; }
 			const section = ctx.getSectionInfo?.(el);
 			const note = plugin.app.vault.getAbstractFileByPath(ctx.sourcePath);
 			const markdown = section?.text ?? (note instanceof TFile ? await plugin.app.vault.cachedRead(note) : '');
@@ -130,10 +132,11 @@ export function registerStudyTools(plugin: StrataLMSPlugin): void {
 			ctx.addChild(child);
 			const update = () => {
 				const saved = state.files.filter(file => plugin.app.vault.getAbstractFileByPath(file.path) instanceof TFile).length;
-				buttonStatus.setText(`${saved}/${state.files.length} downloaded`);
+				const complete = saved === state.files.length;
+				buttonStatus.setText(complete ? `Downloaded ${saved}/${state.files.length}` : `${saved}/${state.files.length} downloaded`);
 				const label = button.querySelector('.stratalms-activity-tool-label');
-				if (label) label.setText(saved === state.files.length ? 'Download audio again' : `Download audio (${state.files.length} files)`);
-				button.disabled = false;
+				if (label) label.setText(complete ? 'Audio downloaded' : `Download audio (${state.files.length} files)`);
+				button.disabled = complete;
 			};
 			update();
 			child.registerDomEvent(button, 'click', () => {
@@ -147,6 +150,32 @@ export function registerStudyTools(plugin: StrataLMSPlugin): void {
 			buttonStatus.setText(error instanceof Error ? error.message : 'Could not check audio');
 			button.disabled = true;
 		}
+	});
+	registerTool('stratalms-slide-images', async (el, ctx) => {
+		el.addClass('stratalms-activity-tool');
+		const button = el.createEl('button', { text: 'Download slide images', cls: 'stratalms-activity-tool-button' });
+		styleToolButton(button, 'download');
+		const status = button.createSpan({ cls: 'stratalms-activity-tool-status' });
+		status.setText('Checking images…'); button.disabled = true;
+		try {
+			const files = await readSlideImageFiles(plugin.app, ctx.sourcePath);
+			if (!files.length) { status.setText('No slide images'); return; }
+			const child = new MarkdownRenderChild(el); ctx.addChild(child);
+			const update = () => {
+				const saved = files.filter(file => plugin.app.vault.getAbstractFileByPath(file.path) instanceof TFile).length;
+				const complete = saved === files.length;
+				status.setText(`${saved}/${files.length} downloaded`);
+				const label = button.querySelector('.stratalms-activity-tool-label');
+				if (label) label.setText(complete ? 'Images downloaded' : `Download images (${files.length} files)`);
+				button.disabled = complete;
+			};
+			update();
+			child.registerDomEvent(button, 'click', () => {
+				button.disabled = true; status.setText('Starting download…');
+				void downloadSlideImages(plugin.app.vault, files, (done, total) => status.setText(`Downloading ${done}/${total}…`))
+					.then(update).catch(error => { status.setText(error instanceof Error ? error.message : 'Download failed'); button.disabled = false; });
+			});
+		} catch (error) { status.setText(error instanceof Error ? error.message : 'Could not check images'); }
 	});
 	plugin.registerView(MINDMAP_VIEW, leaf => new MindmapView(leaf));
 	plugin.registerView(SLIDES_VIEW, leaf => new SlidesView(leaf));
@@ -237,21 +266,19 @@ export function registerStudyTools(plugin: StrataLMSPlugin): void {
 	});
 	// Consume legacy image-control blocks so their old course/activity payload is never shown as code.
 	plugin.registerMarkdownCodeBlockProcessor('stratalms-assets', () => {});
-	plugin.registerMarkdownCodeBlockProcessor('stratalms-video', async (_source, el, ctx) => {
+	registerTool('stratalms-video', async (el, ctx) => {
+		el.addClass('stratalms-video-tool');
 		try {
 			const local = await readLocalVideo(plugin.app, ctx.sourcePath);
 			if (!local) { el.createEl('small', { text: 'Video controls are available in article notes with local activity data.' }); return; }
 			const child = new MarkdownRenderChild(el);
 			ctx.addChild(child);
-			const status = el.createEl('small');
-			const controls = el.createDiv();
+			const controls = el;
 			let controller: AbortController | undefined;
 			child.register(() => controller?.abort());
 			if (local.videoFile) {
-				status.setText(local.videoStale
-					? `Outdated video cached (${Math.ceil((local.videoFile.stat.size ?? 0) / 1024 / 1024)} MB).`
-					: `Video downloaded (${Math.ceil((local.videoFile.stat.size ?? 0) / 1024 / 1024)} MB).`);
-				const remove = controls.createEl('button', { text: local.videoStale ? 'Remove outdated video' : 'Remove downloaded video' });
+				const remove = controls.createEl('button', { text: 'Delete downloaded video', cls: 'stratalms-activity-tool-button' });
+				styleToolButton(remove, 'trash-2');
 				child.registerDomEvent(remove, 'click', () => {
 					remove.disabled = true;
 					void (async () => {
@@ -265,10 +292,8 @@ export function registerStudyTools(plugin: StrataLMSPlugin): void {
 								await setVideoDownloaded(plugin, current.note, current.rootPath, current.courseId, current.activityId, false);
 								await plugin.app.fileManager.trashFile(current.videoFile);
 							}, false);
-							status.setText('Downloaded video removed.');
 						} catch (error) {
 							showError(error);
-							status.setText(error instanceof Error ? error.message : 'Could not remove the downloaded video.');
 							remove.disabled = false;
 						}
 					})();
@@ -277,9 +302,9 @@ export function registerStudyTools(plugin: StrataLMSPlugin): void {
 			}
 			let readyUrl: string | undefined;
 			let failureStage: 'availability' | 'download' | 'save' = 'availability';
-			const check = controls.createEl('button', { text: plugin.client.hasToken ? 'Check video availability' : 'Connect to download video' });
+			const check = controls.createEl('button', { text: plugin.client.hasToken ? 'Check video availability' : 'Connect to download video', cls: 'stratalms-activity-tool-button' });
+			styleToolButton(check, 'download');
 			if (!plugin.client.hasToken || normalizeInstanceUrl(plugin.settings.instanceUrl) !== normalizeInstanceUrl(local.instance)) {
-						status.setText('Sign in to the connected instance to check video availability.');
 				check.disabled = true;
 				return;
 			}
@@ -290,11 +315,10 @@ export function registerStudyTools(plugin: StrataLMSPlugin): void {
 						if (!readyUrl) {
 							failureStage = 'availability';
 							const result = await plugin.client.videoStatus(local.courseId, local.activityId);
-						if (result.status === 'preparing') { status.setText('The video is still preparing. Check again later.'); return; }
-						if (result.status === 'unavailable') { status.setText('This article video is unavailable for download.'); return; }
+						if (result.status === 'preparing') { check.setText('Video is preparing'); check.disabled = true; return; }
+						if (result.status === 'unavailable') { check.setText('Video unavailable'); check.disabled = true; return; }
 						readyUrl = result.url;
 						check.setText('Download video');
-						status.setText('The video is ready.');
 						return;
 						}
 						check.setText('Downloading video…');
@@ -322,13 +346,12 @@ export function registerStudyTools(plugin: StrataLMSPlugin): void {
 								operationSignal.removeEventListener('abort', abortDownload);
 							}
 						});
-						status.setText(`Video downloaded (${Math.ceil(result.size / 1024 / 1024)} MB).`);
-						check.remove();
+						check.setText('Delete downloaded video');
+						check.disabled = false;
 					} catch (error) {
 						if (!plugin.client.hasToken) await plugin.clearExpiredSession();
 						const message = videoFailureMessage(error, failureStage);
 						showError(new Error(message));
-						status.setText(message);
 						check.setText(failureStage === 'availability' ? 'Retry availability check' : failureStage === 'save' ? 'Retry saving video' : 'Retry video download');
 					} finally {
 						controls.querySelectorAll('button').forEach(button => { if (button.textContent === 'Cancel download') button.remove(); });

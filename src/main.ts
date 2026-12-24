@@ -3,7 +3,6 @@ import { UpdatePreviewModal } from './views/update-preview';
 import { MarkdownView, Notice, Plugin, WorkspaceLeaf } from 'obsidian';
 import { StrataLMSClient, normalizeInstanceUrl, SessionUser } from './api/client';
 import { BackupManager } from './backup/manager';
-import { formatBackupProgress } from './backup/progress';
 import { loadAndMigrateSettings, StrataLMSSettings, StrataLMSSettingTab, StrataTheme } from './settings';
 import { BackupProgress, BackupResult, StrataCourse } from './types';
 import { VaultStore, showError } from './storage/vault';
@@ -118,18 +117,15 @@ export default class StrataLMSPlugin extends Plugin {
 	}
 
 	async backupCourse(courseId: string): Promise<BackupResult> {
-		const progressNotice = new Notice('Preparing course backup…', 0);
 		try {
 			return await this.withCourseOperation(courseId, 'backup', signal => this.backupManager.backupCourse(courseId, signal, progress => {
-				const message = formatBackupProgress(progress);
-				progressNotice.setMessage(message);
 				this.activeBackupProgress = progress;
 				for (const leaf of this.app.workspace.getLeavesOfType(STRATALMS_VIEW)) {
 					if (leaf.view instanceof StrataSidebarView) leaf.view.updateBackupProgress(progress);
 				}
 			}));
 		} finally {
-			progressNotice.hide();
+			this.activeBackupProgress = undefined;
 		}
 	}
 

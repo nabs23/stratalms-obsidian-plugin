@@ -275,6 +275,12 @@ body.theme-light.stratalms-theme-obuntu {
 	font-weight: 600;
 }
 
+.stratalms-course-progress-bar {
+	display: block;
+	width: 100%;
+	margin: 0.35rem 0;
+}
+
 .stratalms-course-cancel {
 	align-self: flex-start;
 	flex: 0 0 auto;
@@ -437,6 +443,7 @@ body.stratalms-hide-inline-title .inline-title {
 .stratalms-activity-tool { display: flex; align-items: stretch; min-width: 0; }
 .stratalms-activity-tool-row { display: flex; flex-wrap: wrap; gap: 0.75rem; margin: 0.75rem 0 1rem; }
 .stratalms-activity-tool-row > .stratalms-activity-tool { flex: 0 0 calc((100% - 1.5rem) / 3); }
+.stratalms-activity-tool-row > .stratalms-video-tool { flex-basis: calc((100% - 1.5rem) / 3); }
 .stratalms-activity-tool-button { width: 100%; min-height: 6rem; padding: 0.8rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.55rem; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-secondary); color: var(--text-normal); font-size: var(--font-ui-small); font-weight: 600; line-height: 1.25; white-space: normal; text-align: center; box-shadow: 0 1px 3px var(--background-modifier-box-shadow); transition: background-color 120ms ease, border-color 120ms ease, transform 120ms ease; }
 .stratalms-activity-tool-icon svg { width: 1.6rem; height: 1.6rem; stroke-width: 2; }
 .stratalms-activity-tool-label { white-space: normal; }

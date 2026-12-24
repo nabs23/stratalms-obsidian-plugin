@@ -87,6 +87,7 @@ export function activityMarkdown(
 	let body = activityBody(data, instance, type);
 	const launchers: string[] = [];
 	if (type === 'ARTICLE') launchers.push('stratalms-learning-ui');
+	if (type === 'ARTICLE' && (preserveJson && hasVideo || videoDownloaded)) launchers.push('stratalms-video');
 	const videoUrl =
 		typeof data.url === 'string' &&
 		/(?:youtube\.com|youtu\.be)/i.test(data.url)
@@ -96,11 +97,11 @@ export function activityMarkdown(
 	if (
 		type === 'ARTICLE' &&
 		(Array.isArray(data.slides) || Array.isArray(data.html_slides))
-	)
+	) {
 		launchers.push('stratalms-slide-audio');
-	if (videoUrl) articleVideo.push('```stratalms-inline-video\n```');
-	if ((preserveJson && hasVideo) || videoDownloaded)
-		articleVideo.push('```stratalms-video\n```');
+		launchers.push('stratalms-slide-images');
+	}
+	if (videoUrl && !videoDownloaded) articleVideo.push('```stratalms-inline-video\n```');
 	if (articleVideo.length) body = [...articleVideo, body].join('\n\n');
 	if (normalizeDeck(data.ai_flashcards).length) {
 		launchers.push('stratalms-tools');
@@ -139,14 +140,14 @@ export function addDownloadedVideoEmbed(
 	if (!/^[\w-]+$/.test(activityId)) return markdown;
 	const embed = `<!-- stratalms:video:start -->\n![[../../Assets/Videos/${activityId}.mp4]]\n<!-- stratalms:video:end -->`;
 	if (markdown.includes('<!-- stratalms:video:start -->')) return markdown;
-	const fence = String.fromCharCode(96).repeat(3);
-	const controls = `\n\n${fence}stratalms-video\n${fence}`;
-	const videoBlock = markdown.match(/```stratalms-video[^\n]*\n[\s\S]*?```/);
-	if (videoBlock)
-		return markdown.replace(videoBlock[0], `${embed}\n\n${videoBlock[0]}`);
+	const toolsEnd = markdown.match(/```stratalms-activity-tools\r?\n[\s\S]*?```\r?\n\r?\n---\r?\n\r?\n/);
+	if (toolsEnd?.index !== undefined) {
+		const insertion = toolsEnd.index + toolsEnd[0].length;
+		return `${markdown.slice(0, insertion)}${embed}\n\n${markdown.slice(insertion)}`;
+	}
 	return markdown.replace(
 		'<!-- stratalms:content:end -->',
-		`${embed}${controls}\n\n<!-- stratalms:content:end -->`,
+		`${embed}\n\n<!-- stratalms:content:end -->`,
 	);
 }
 

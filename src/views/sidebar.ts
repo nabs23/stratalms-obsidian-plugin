@@ -14,6 +14,7 @@ export class StrataSidebarView extends ItemView {
 	private courseListControls?: Component;
 	private offlineListControls?: Component;
 	private backupProgressEl?: HTMLElement;
+	private backupProgressBar?: HTMLProgressElement;
 
 	constructor(
 		leaf: WorkspaceLeaf,
@@ -46,6 +47,10 @@ export class StrataSidebarView extends ItemView {
 
 	updateBackupProgress(progress: BackupProgress): void {
 		this.backupProgressEl?.setText(formatBackupProgress(progress));
+		if (this.backupProgressBar) {
+			this.backupProgressBar.max = Math.max(progress.total, 1);
+			this.backupProgressBar.value = progress.processed;
+		}
 	}
 
 	render(): void {
@@ -57,6 +62,7 @@ export class StrataSidebarView extends ItemView {
 		const root = this.contentEl;
 		root.empty();
 		this.backupProgressEl = undefined;
+		this.backupProgressBar = undefined;
 		root.addClass('stratalms-sidebar');
 		root.createEl('h2', { text: 'StrataLMS' });
 		if (!this.plugin.client.hasToken) this.renderLogin(root, controls);
@@ -307,6 +313,11 @@ export class StrataSidebarView extends ItemView {
 						? formatBackupProgress(this.plugin.activeBackupProgress)
 						: `Preparing ${this.plugin.activeOperationName}…`,
 				});
+				this.backupProgressBar = card.createEl('progress', {
+					cls: 'stratalms-course-progress-bar',
+				});
+				this.backupProgressBar.max = Math.max(this.plugin.activeBackupProgress?.total ?? 0, 1);
+				this.backupProgressBar.value = this.plugin.activeBackupProgress?.processed ?? 0;
 				if (this.plugin.activeOperationCancellable) {
 					const cancel = this.iconButton(card, {
 						cls: 'stratalms-course-cancel',
