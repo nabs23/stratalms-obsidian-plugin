@@ -1,5 +1,5 @@
 import { MarkdownRenderChild, Platform, setIcon, TFile, type MarkdownPostProcessor } from 'obsidian';
-import { readLocalDeck } from '../study/local';
+import { readLocalArticle, readLocalDeck } from '../study/local';
 import { FLASHCARDS_VIEW, FlashcardsView } from '../views/flashcards';
 import { PRACTICE_VIEW, PracticeView } from '../views/practice';
 import { readLocalMindmap, readLocalPractice, readLocalSlides, readLocalVideo } from '../study/local';
@@ -20,6 +20,40 @@ import { ASSESSMENT_VIEW, AssessmentView } from '../views/assessment';
 
 export function registerStudyTools(plugin: StrataLMSPlugin): void {
 	const tools = new Map<string, MarkdownPostProcessor>();
+	tools.set('stratalms-article-pdf', (el, ctx) => {
+		el.addClass('stratalms-activity-tool');
+		const child = new MarkdownRenderChild(el);
+		ctx.addChild(child);
+		const button = el.createEl('button', { text: 'Export article as PDF', cls: 'stratalms-activity-tool-button' });
+		styleToolButton(button, 'file-down');
+		child.registerDomEvent(button, 'click', () => {
+			button.disabled = true;
+			const label = button.querySelector('.stratalms-activity-tool-label');
+			if (label) label.setText('Opening PDF export…');
+			void (async () => {
+				const article = await readLocalArticle(plugin.app, ctx.sourcePath);
+				if (!article.body.trim()) throw new Error('This article has no content to export.');
+				const temporaryPath = `${article.dataFolder}/StrataLMS PDF export ${article.activityId}-${crypto.randomUUID()}.md`;
+				const temporaryNote = await plugin.app.vault.create(temporaryPath, article.body);
+				const previousLeaf = plugin.app.workspace.activeLeaf;
+				const exportLeaf = plugin.app.workspace.getLeaf(true);
+				try {
+					await exportLeaf.openFile(temporaryNote);
+					await launchBuiltInPdfExport(plugin);
+				} finally {
+					exportLeaf.detach();
+					if (previousLeaf) plugin.app.workspace.setActiveLeaf(previousLeaf, { focus: true });
+					const current = plugin.app.vault.getAbstractFileByPath(temporaryPath);
+					if (current instanceof TFile) await plugin.app.vault.delete(current);
+				}
+			})().catch(error => {
+				showError(error);
+			}).finally(() => {
+				button.disabled = false;
+				if (label) label.setText('Export article as PDF');
+			});
+		});
+	});
 	plugin.registerMarkdownCodeBlockProcessor('stratalms-activity-tools', (source, el, ctx) =>
 		renderActivityToolRow(plugin, el, ctx, source.trim().split(/\s+/), tools));
 	const registerTool = (name: string, render: MarkdownPostProcessor) => {
@@ -393,6 +427,48 @@ async function renderActivityToolRow(
 		if (render) pending.push(Promise.resolve(render(row.createDiv(), ctx)).then(() => undefined));
 	}
 	await Promise.all(pending);
+}
+
+async function launchBuiltInPdfExport(plugin: StrataLMSPlugin): Promise<void> {
+	const existing = new Set(Array.from(document.querySelectorAll<HTMLElement>('.modal')));
+	const commandManager = (plugin.app as unknown as { commands?: { executeCommandById?: (id: string) => boolean | void } }).commands;
+	if (!commandManager?.executeCommandById || commandManager.executeCommandById('workspace:export-pdf') === false) {
+		throw new Error('Obsidian’s built-in PDF export command is unavailable. Update Obsidian and try again.');
+	}
+	const modal = await waitForExportModal(existing);
+	await waitForModalClose(modal);
+}
+
+function waitForExportModal(existing: ReadonlySet<HTMLElement>): Promise<HTMLElement> {
+	return new Promise((resolve, reject) => {
+		const findModal = () => Array.from(document.querySelectorAll<HTMLElement>('.modal')).find(modal => !existing.has(modal));
+		const alreadyOpen = findModal();
+		if (alreadyOpen) { resolve(alreadyOpen); return; }
+		const observer = new MutationObserver(() => {
+			const modal = findModal();
+			if (!modal) return;
+			window.clearTimeout(timeout);
+			observer.disconnect();
+			resolve(modal);
+		});
+		const timeout = window.setTimeout(() => {
+			observer.disconnect();
+			reject(new Error('Obsidian’s PDF export dialog did not open.'));
+		}, 5000);
+		observer.observe(document.body, { childList: true, subtree: true });
+	});
+}
+
+function waitForModalClose(modal: HTMLElement): Promise<void> {
+	if (!modal.isConnected) return Promise.resolve();
+	return new Promise(resolve => {
+		const observer = new MutationObserver(() => {
+			if (modal.isConnected) return;
+			observer.disconnect();
+			resolve();
+		});
+		observer.observe(document.body, { childList: true, subtree: true });
+	});
 }
 
 function legacyActivityTools(

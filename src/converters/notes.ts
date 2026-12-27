@@ -124,6 +124,7 @@ export function activityMarkdown(
 			normalizePractice(data.assessment_question_bank).length)
 	)
 		launchers.push('stratalms-practice');
+	if (type === 'ARTICLE') launchers.push('stratalms-article-pdf');
 	if (launchers.length)
 		body = `## Activity tools\n\n\`\`\`stratalms-activity-tools\n${launchers.join('\n')}\n\`\`\`\n\n---\n\n${body}`;
 	const toolProperties =

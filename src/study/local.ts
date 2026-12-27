@@ -1,7 +1,43 @@
 import { TFile, TFolder, type App } from 'obsidian';
 import { isActivityNotePath } from '../storage/paths';
 import { normalizeDeck } from './deck';
+import { activityBody } from '../converters/activity';
+import { markdownLabel, remoteImageEmbedsAsLinks } from '../converters/markdown';
 import type { JsonObject } from '../types';
+
+export async function readLocalArticle(app: App, sourcePath: string) {
+	const note = app.vault.getAbstractFileByPath(sourcePath);
+	const root = note instanceof TFile ? activityBackupRoot(note, sourcePath) : undefined;
+	if (!(note instanceof TFile) || !root || !isActivityNotePath(sourcePath.slice(root.path.length + 1))) throw new Error('This note is not in the StrataLMS activity backup layout.');
+	const meta = app.metadataCache.getFileCache(note)?.frontmatter;
+	const noteText = await app.vault.cachedRead(note);
+	const rawFrontmatter = noteText.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/)?.[1] ?? '';
+	const rawValue = (key: string): string | undefined => rawFrontmatter.match(new RegExp(`^${key}:\\s*(.*?)\\s*$`, 'm'))?.[1];
+	const parseScalar = (value: unknown): string | undefined => {
+		if (typeof value !== 'string') return typeof value === 'number' ? String(value) : undefined;
+		const trimmed = value.trim();
+		if (trimmed.startsWith('"')) {
+			try { const parsed: unknown = JSON.parse(trimmed); if (typeof parsed === 'string') return parsed; } catch { /* Use the plain scalar below. */ }
+		}
+		return trimmed.replace(/^['"]|['"]$/g, '');
+	};
+	const id = parseScalar(meta?.activity_id ?? rawValue('activity_id'));
+	const instance = parseScalar(meta?.instance ?? rawValue('instance'));
+	const activityType = parseScalar(meta?.activity_type ?? rawValue('activity_type'))?.toUpperCase();
+	const isStrataNote = meta?.stratalms === true || rawValue('stratalms')?.trim() === 'true';
+	if (!isStrataNote || activityType !== 'ARTICLE' || !id || !/^[\w-]+$/.test(id) || !instance) {
+		throw new Error('Article metadata is missing or invalid. Regenerate the course backup.');
+	}
+	const file = app.vault.getAbstractFileByPath(`${root.path}/Data/Activities/${id}.json`);
+	if (!(file instanceof TFile)) throw new Error(`Activity JSON for ${id} is missing. Enable Preserve activity JSON and update the course.`);
+	let data: JsonObject;
+	try { data = JSON.parse(await app.vault.cachedRead(file)) as JsonObject; }
+	catch { throw new Error(`Activity JSON for ${id} is invalid.`); }
+	if (!data || String(data.id) !== id) throw new Error('Saved activity JSON does not match this article. Update the course backup.');
+	const title = typeof data.title === 'string' && data.title.trim() ? data.title.trim() : String(meta?.title ?? note.basename);
+	const body = remoteImageEmbedsAsLinks(`# ${markdownLabel(title)}\n\n${activityBody(data, instance, 'ARTICLE')}`, instance);
+	return { body, title, activityId: id, dataFolder: `${root.path}/Data` };
+}
 
 export async function readLocalDeck(app: App, sourcePath: string) {
 	const note = app.vault.getAbstractFileByPath(sourcePath);
