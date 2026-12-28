@@ -214,3 +214,25 @@ test('practice timeout waits for an in-flight answer write and preserves its fin
 	const feedback = practice.contentEl.children.find(element => element.tag === 'p' && element.text?.startsWith('Score:'));
 	assert.match(feedback.text, /1 of 1 scored questions/);
 });
+
+test('formats a printable assessment with escaped prompts and blank responses', async () => {
+	const { assessmentPdfMarkdown } = await jiti.import('../src/markdown/assessment-pdf.ts');
+	const document = assessmentPdfMarkdown({
+		title: 'Logic & reasoning',
+		timeLimit: 25,
+		questions: [
+			{ id: '1', type: 'multiple_choice', text: 'Which number is < 2?', points: 1,
+				options: [{ id: 'a', text: 'One', isCorrect: true, feedback: 'Answer-key feedback' },
+					{ id: 'b', text: 'Three', isCorrect: false }] },
+			{ id: '2', type: 'essay', text: 'Show your work.', points: 4, options: [] },
+		],
+	});
+	assert.match(document, /Logic &amp; reasoning/);
+	assert.match(document, /2 questions.*5 points.*25 minutes/);
+	assert.match(document, /Which number is &lt; 2\?/);
+	assert.match(document, />One<\/li>/);
+	assert.match(document, />Three<\/li>/);
+	assert.match(document, /Show your work/);
+	assert.equal(document.match(/height:1\.65em/g).length, 6);
+	assert.doesNotMatch(document, /Answer-key feedback|isCorrect/);
+});

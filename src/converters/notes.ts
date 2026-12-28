@@ -117,7 +117,7 @@ export function activityMarkdown(
 		Array.isArray(data.assessment_question_bank) &&
 		data.assessment_question_bank.length
 	)
-		launchers.push('stratalms-assessment');
+		launchers.push('stratalms-assessment', 'stratalms-assessment-pdf');
 	else if (
 		preserveJson &&
 		(normalizePractice(data.self_check_questions).length ||

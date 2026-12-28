@@ -1,5 +1,5 @@
-import { Component, ItemView, TFile, type ViewStateResult } from 'obsidian';
-import { normalizeAssessmentQuestions } from '../api/assessment';
+import { Component, ItemView, type ViewStateResult } from 'obsidian';
+import { readLocalAssessment } from '../study/local';
 
 export const ASSESSMENT_VIEW = 'stratalms-assessment';
 
@@ -17,34 +17,16 @@ export class AssessmentView extends ItemView {
 		const root = this.contentEl;
 		root.empty();
 		const sourcePath = typeof state.sourcePath === 'string' ? state.sourcePath : '';
-		const note = this.app.vault.getAbstractFileByPath(sourcePath);
-		if (!(note instanceof TFile)) {
-			root.createEl('p', { text: 'Open an assessment activity from a course backup.' });
-			return;
-		}
-		const frontmatter = this.app.metadataCache.getFileCache(note)?.frontmatter;
-		const id = String(frontmatter?.activity_id ?? '');
-		const courseRoot = note.parent?.parent?.parent;
-		const dataFile = courseRoot && this.app.vault.getAbstractFileByPath(`${courseRoot.path}/Data/Activities/${id}.json`);
-		if (!/^[\w-]+$/.test(id) || !(dataFile instanceof TFile)) {
-			root.createEl('p', { text: 'Enable preserve activity JSON and update the course backup to load this assessment.' });
-			return;
-		}
-		let data: Record<string, unknown>;
-		try { data = JSON.parse(await this.app.vault.cachedRead(dataFile)) as Record<string, unknown>; }
-		catch { root.createEl('p', { text: 'The saved assessment data is invalid.' }); return; }
-		if (this.controls !== controls) return;
-		if (!Array.isArray(data.assessment_question_bank)) {
-			root.createEl('p', { text: 'No question bank was saved. Update the course backup while connected.' });
-			return;
-		}
-		let questions;
-		try { questions = normalizeAssessmentQuestions(data.assessment_question_bank); }
-		catch (error) { root.createEl('p', { text: error instanceof Error ? error.message : 'Could not read assessment questions.' }); return; }
-		if (!questions.length) { root.createEl('p', { text: 'This assessment has no questions.' }); return; }
+		const assessment = await readLocalAssessment(this.app, sourcePath).catch((error: unknown) => {
+			if (this.controls === controls) {
+				root.createEl('p', { text: error instanceof Error ? error.message : 'Could not read assessment questions.' });
+			}
+		});
+		if (!assessment || this.controls !== controls) return;
+		const { questions, title } = assessment;
 		const player = root.createDiv({ cls: 'stratalms-assessment-player' });
 		const header = player.createDiv({ cls: 'stratalms-assessment-header' });
-		header.createEl('h2', { text: String(frontmatter?.title ?? data.title ?? 'Assessment') });
+		header.createEl('h2', { text: title });
 		const progress = header.createDiv({
 			cls: 'stratalms-assessment-progress',
 			attr: { role: 'status' },

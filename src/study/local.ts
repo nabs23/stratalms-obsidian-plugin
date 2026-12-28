@@ -1,6 +1,7 @@
 import { TFile, TFolder, type App } from 'obsidian';
 import { isActivityNotePath } from '../storage/paths';
 import { normalizeDeck } from './deck';
+import { normalizeAssessmentQuestions } from '../api/assessment';
 import { activityBody } from '../converters/activity';
 import { markdownLabel, remoteImageEmbedsAsLinks } from '../converters/markdown';
 import type { JsonObject } from '../types';
@@ -113,6 +114,32 @@ export async function readLocalPractice(app: App, sourcePath: string) {
 	const timeLimit = Number(data.assessment_time_limit_in_minutes);
 	const timeLimitSeconds = Number.isFinite(timeLimit) && timeLimit > 0 ? Math.floor(timeLimit * 60) : undefined;
 	return questions.length ? { questions, title: note.basename, activityId: id, dataFolder: `${root.path}/Data`, timeLimitSeconds } : undefined;
+}
+
+export async function readLocalAssessment(app: App, sourcePath: string) {
+	const note = app.vault.getAbstractFileByPath(sourcePath);
+	const root = note instanceof TFile ? activityBackupRoot(note, sourcePath) : undefined;
+	if (!(note instanceof TFile) || !root) throw new Error('Open an assessment activity from a course backup.');
+	const frontmatter = app.metadataCache.getFileCache(note)?.frontmatter;
+	const activityId = String(frontmatter?.activity_id ?? '');
+	const dataFolder = `${root.path}/Data`;
+	const file = /^[\w-]+$/.test(activityId)
+		? app.vault.getAbstractFileByPath(`${dataFolder}/Activities/${activityId}.json`)
+		: undefined;
+	if (!(file instanceof TFile)) {
+		throw new Error('Enable preserve activity JSON and update the course backup to load this assessment.');
+	}
+	let data: unknown;
+	try { data = JSON.parse(await app.vault.cachedRead(file)); }
+	catch { throw new Error('The saved assessment data is invalid.'); }
+	if (!isRecord(data) || !Array.isArray(data.assessment_question_bank)) {
+		throw new Error('No question bank was saved. Update the course backup while connected.');
+	}
+	const questions = normalizeAssessmentQuestions(data.assessment_question_bank);
+	if (!questions.length) throw new Error('This assessment has no questions.');
+	const timeLimit = Number(data.assessment_time_limit_in_minutes);
+	const title = String(frontmatter?.title ?? data.title ?? 'Assessment');
+	return { questions, title, activityId, dataFolder, timeLimit: Number.isFinite(timeLimit) && timeLimit > 0 ? timeLimit : undefined };
 }
 
 async function appendPracticeEvent(app: App, folder: string, activityId: string, event: Record<string, unknown>) {

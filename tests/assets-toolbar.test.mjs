@@ -314,3 +314,25 @@ test('rejects a video download when the activity revision changed after status w
 	await new Promise(resolve => setTimeout(resolve, 0));
 	assert.match(fixtureState.notice, /activity changed after the video status check/);
 });
+
+test('adds one assessment PDF action beside preview on current and older notes', async () => {
+	const processors = new Map();
+	const plugin = {
+		app: { vault: { getAbstractFileByPath: () => null } },
+		client: { hasToken: false },
+		registerView() {},
+		registerMarkdownCodeBlockProcessor: (name, processor) => processors.set(name, processor),
+	};
+	registerStudyTools(plugin);
+	const ctx = { sourcePath: 'assessment.md', addChild() {} };
+	const labels = el => el.tag === 'button' ? [el.children.at(-1).text] : el.children.flatMap(labels);
+	for (const [name, source] of [
+		['stratalms-activity-tools', 'stratalms-assessment\nstratalms-assessment-pdf'],
+		['stratalms-activity-tools', 'stratalms-assessment\nstratalms-practice'],
+		['stratalms-assessment', ''],
+	]) {
+		const container = element('div');
+		await processors.get(name)(source, container, ctx);
+		assert.deepEqual(labels(container), ['Preview assessment', 'Export assessment as PDF']);
+	}
+});

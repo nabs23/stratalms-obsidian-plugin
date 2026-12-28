@@ -1,6 +1,7 @@
 import { MarkdownRenderChild, Platform, setIcon, TFile, type MarkdownPostProcessor } from 'obsidian';
 import { exportNoteAsPdf } from './pdf-export';
-import { readLocalArticle, readLocalDeck } from '../study/local';
+import { assessmentPdfMarkdown } from './assessment-pdf';
+import { readLocalArticle, readLocalAssessment, readLocalDeck } from '../study/local';
 import { FLASHCARDS_VIEW, FlashcardsView } from '../views/flashcards';
 import { PRACTICE_VIEW, PracticeView } from '../views/practice';
 import { readLocalMindmap, readLocalPractice, readLocalSlides, readLocalVideo } from '../study/local';
@@ -21,28 +22,16 @@ import { ASSESSMENT_VIEW, AssessmentView } from '../views/assessment';
 
 export function registerStudyTools(plugin: StrataLMSPlugin): void {
 	const tools = new Map<string, MarkdownPostProcessor>();
-	tools.set('stratalms-article-pdf', (el, ctx) => {
-		el.addClass('stratalms-activity-tool');
-		const child = new MarkdownRenderChild(el);
-		ctx.addChild(child);
-		const button = el.createEl('button', { text: 'Export article as PDF', cls: 'stratalms-activity-tool-button' });
-		styleToolButton(button, 'file-down');
-		child.registerDomEvent(button, 'click', () => {
-			button.disabled = true;
-			const label = button.querySelector('.stratalms-activity-tool-label');
-			if (label) label.setText('Opening PDF export…');
-			void (async () => {
-				const article = await readLocalArticle(plugin.app, ctx.sourcePath);
-				if (!article.body.trim()) throw new Error('This article has no content to export.');
-				await exportNoteAsPdf(plugin.app, article.dataFolder, 'StrataLMS PDF export', article.body);
-			})().catch(error => {
-				showError(error);
-			}).finally(() => {
-				button.disabled = false;
-				if (label) label.setText('Export article as PDF');
-			});
-		});
-	});
+	tools.set('stratalms-article-pdf', pdfTool('Export article as PDF', async sourcePath => {
+		const article = await readLocalArticle(plugin.app, sourcePath);
+		if (!article.body.trim()) throw new Error('This article has no content to export.');
+		await exportNoteAsPdf(plugin.app, article.dataFolder, 'StrataLMS PDF export', article.body);
+	}));
+	tools.set('stratalms-assessment-pdf', pdfTool('Export assessment as PDF', async sourcePath => {
+		const assessment = await readLocalAssessment(plugin.app, sourcePath);
+		await exportNoteAsPdf(plugin.app, assessment.dataFolder,
+			`StrataLMS assessment ${assessment.activityId}`, assessmentPdfMarkdown(assessment));
+	}));
 	plugin.registerMarkdownCodeBlockProcessor('stratalms-activity-tools', (source, el, ctx) =>
 		renderActivityToolRow(plugin, el, ctx, source.trim().split(/\s+/), tools));
 	const registerTool = (name: string, render: MarkdownPostProcessor) => {
@@ -54,7 +43,8 @@ export function registerStudyTools(plugin: StrataLMSPlugin): void {
 			const markdown = section?.text ?? (note instanceof TFile ? await plugin.app.vault.cachedRead(note) : '');
 			const legacy = legacyActivityTools(markdown, name, tools, section);
 			if (!legacy) {
-				await render(el, ctx);
+				if (name === 'stratalms-assessment') await renderActivityToolRow(plugin, el, ctx, [name], tools);
+				else await render(el, ctx);
 				return;
 			}
 			if (legacy[0] === name) await renderActivityToolRow(plugin, el, ctx, legacy, tools);
@@ -409,7 +399,10 @@ async function renderActivityToolRow(
 	const pending: Promise<void>[] = [];
 	const toolNames = new Set(names);
 	// Older assessment notes included both launchers in the same row.
-	if (toolNames.has('stratalms-assessment')) toolNames.delete('stratalms-practice');
+	if (toolNames.has('stratalms-assessment')) {
+		toolNames.delete('stratalms-practice');
+		toolNames.add('stratalms-assessment-pdf');
+	}
 	for (const name of toolNames) {
 		if (!plugin.client.hasToken && ['stratalms-slide-audio', 'stratalms-slide-images', 'stratalms-video'].includes(name)) continue;
 		const render = tools.get(name);
@@ -440,6 +433,25 @@ function legacyActivityTools(
 		return;
 	}
 	return names;
+}
+
+function pdfTool(title: string, run: (sourcePath: string) => Promise<void>): MarkdownPostProcessor {
+	return (el, ctx) => {
+		el.addClass('stratalms-activity-tool');
+		const child = new MarkdownRenderChild(el);
+		ctx.addChild(child);
+		const button = el.createEl('button', { text: title, cls: 'stratalms-activity-tool-button' });
+		styleToolButton(button, 'file-down');
+		child.registerDomEvent(button, 'click', () => {
+			button.disabled = true;
+			const label = button.querySelector('.stratalms-activity-tool-label');
+			label?.setText('Opening PDF export…');
+			void run(ctx.sourcePath).catch(showError).finally(() => {
+				button.disabled = false;
+				label?.setText(title);
+			});
+		});
+	};
 }
 
 function styleToolButton(button: HTMLButtonElement, icon: string): void {
