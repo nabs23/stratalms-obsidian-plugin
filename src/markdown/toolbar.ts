@@ -293,27 +293,9 @@ export function registerStudyTools(plugin: StrataLMSPlugin): void {
 			let controller: AbortController | undefined;
 			child.register(() => controller?.abort());
 			if (local.videoFile) {
-				const remove = controls.createEl('button', { text: 'Delete downloaded video', cls: 'stratalms-activity-tool-button' });
-				styleToolButton(remove, 'trash-2');
-				child.registerDomEvent(remove, 'click', () => {
-					remove.disabled = true;
-					void (async () => {
-						try {
-							await plugin.runCourseOperation(local.courseId, 'video removal', async () => {
-								const current = await readLocalVideo(plugin.app, ctx.sourcePath);
-								if (current?.videoFile?.path !== local.videoFile!.path) {
-									throw new Error('The cached video changed. Reopen the note and try again.');
-								}
-								await plugin.app.vault.process(current.note, content => content.replace(new RegExp(`<!-- stratalms:video:start -->[\\s\\S]*?<!-- stratalms:video:end -->\\n?\\n?`), ''));
-								await setVideoDownloaded(plugin, current.note, current.rootPath, current.courseId, current.activityId, false);
-								await plugin.app.fileManager.trashFile(current.videoFile);
-							}, false);
-						} catch (error) {
-							showError(error);
-							remove.disabled = false;
-						}
-					})();
-				});
+				const downloaded = controls.createEl('button', { text: 'Check video availability', cls: 'stratalms-activity-tool-button' });
+				styleToolButton(downloaded, 'download');
+				downloaded.disabled = true;
 				return;
 			}
 			let readyUrl: string | undefined;
@@ -340,8 +322,20 @@ export function registerStudyTools(plugin: StrataLMSPlugin): void {
 						check.setText('Downloading video…');
 						failureStage = 'download';
 						controller = new AbortController();
-						const cancel = controls.createEl('button', { text: 'Cancel download' });
-						child.registerDomEvent(cancel, 'click', () => controller?.abort());
+						check.setText('Cancel video download');
+						check.disabled = false;
+						const downloadController = controller;
+						let cancelling = false;
+						const cancelDownload = () => {
+							if (controller !== downloadController || !controller) return;
+							cancelling = true;
+							controller.abort();
+							check.disabled = true;
+							check.setText('Cancelling video download…');
+						};
+						check.addEventListener('click', cancelDownload);
+						const cleanupCancel = () => check.removeEventListener('click', cancelDownload);
+						child.register(cleanupCancel);
 						const result = await plugin.runCourseOperation(local.courseId, 'video download', async operationSignal => {
 							const current = await readLocalVideo(plugin.app, ctx.sourcePath);
 							if (!local.sourceHash || current?.sourceHash !== local.sourceHash) {
@@ -362,16 +356,18 @@ export function registerStudyTools(plugin: StrataLMSPlugin): void {
 								operationSignal.removeEventListener('abort', abortDownload);
 							}
 						});
-						check.setText('Delete downloaded video');
-						check.disabled = false;
+						cleanupCancel();
+						check.setText('Check video availability');
+						check.disabled = true;
 					} catch (error) {
 						if (!plugin.client.hasToken) await plugin.clearExpiredSession();
 						const message = videoFailureMessage(error, failureStage);
 						showError(new Error(message));
 						check.setText(failureStage === 'availability' ? 'Retry availability check' : failureStage === 'save' ? 'Retry saving video' : 'Retry video download');
 					} finally {
-						controls.querySelectorAll('button').forEach(button => { if (button.textContent === 'Cancel download') button.remove(); });
-						check.disabled = false;
+						if (failureStage !== 'save' || check.textContent !== 'Check video availability') {
+							if (!controller?.signal.aborted) check.disabled = false;
+						}
 					}
 				})();
 			});
