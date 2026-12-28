@@ -462,7 +462,8 @@ body.stratalms-hide-inline-title .inline-title {
 .stratalms-activity-tool-button:active { transform: translateY(0); box-shadow: none; }
 .stratalms-activity-tool-button:disabled { opacity: 0.55; cursor: default; }
 .stratalms-activity-tool-button:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 2px; }
-.stratalms-markmap-toolbar { display: flex; gap: 0.5rem; margin-bottom: 0.75rem; }
+.stratalms-markmap-toolbar { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem; }
+.stratalms-markmap-export { position: fixed; left: -10000px; top: 0; visibility: hidden; }
 .stratalms-markmap-toolbar input { flex: 1; }
 .stratalms-markmap-viewport { width: 100%; height: min(75vh, 900px); overflow: hidden; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: #fff; }
 .stratalms-markmap { display: block; width: 100%; height: 100%; }

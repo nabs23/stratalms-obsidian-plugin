@@ -150,7 +150,8 @@ export async function readLocalMindmap(app: App, sourcePath: string) {
 	if (!data || String(data.id) !== id) return;
 	const { normalizeMindmap } = await import('./mindmap');
 	const tree = normalizeMindmap(data.mindmap);
-	return tree ? { tree, title: note.basename } : undefined;
+	const title = typeof data.title === 'string' && data.title.trim() ? data.title.trim() : note.basename;
+	return tree ? { tree, title, dataFolder: `${root.path}/Data`, activityId: id } : undefined;
 }
 
 export async function readLocalSlides(app: App, sourcePath: string) {
