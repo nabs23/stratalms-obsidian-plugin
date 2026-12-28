@@ -1,16 +1,24 @@
 import { Component, ItemView, type ViewStateResult } from 'obsidian';
-import type { IPureNode } from 'markmap-common';
+import MindElixir, { SIDE } from 'mind-elixir';
+import type { NodeObj } from 'mind-elixir';
 import { readLocalMindmap } from '../study/local';
 import { matchingMindmapNodes, type MindmapNode } from '../study/mindmap';
 import { showError } from '../storage/vault';
 import { markdownLabel } from '../converters/markdown';
 import { exportNoteAsPdf } from '../markdown/pdf-export';
-import { renderMindmapImage } from './mindmap-export';
+import { renderMindmapPng } from './mindmap-export';
 
 export const MINDMAP_VIEW = 'stratalms-mindmap';
 
-function toMarkmap(node: MindmapNode, depth = 0): IPureNode {
-	return { content: node.label, children: node.children.map(child => toMarkmap(child, depth + 1)), payload: { fold: depth >= 1 ? 1 : 0 } };
+function toMindElixirNode(node: MindmapNode, doc: Document, query: string, matches: Map<MindmapNode, boolean>): NodeObj {
+	const topic = doc.createElement('span');
+	topic.textContent = node.label;
+	return {
+		id: node.id,
+		topic: topic.innerHTML,
+		expanded: true,
+		children: node.children.filter(child => !query || matches.get(child)).map(child => toMindElixirNode(child, doc, query, matches)),
+	};
 }
 
 export class MindmapView extends ItemView {
@@ -31,26 +39,32 @@ export class MindmapView extends ItemView {
 		if (this.controls !== controls) return;
 		if (!map) { root.createEl('p', { text: 'No local mindmap is available.' }); return; }
 		root.createEl('h2', { text: map.title });
-		const toolbar = root.createDiv({ cls: 'stratalms-markmap-toolbar' });
+		const toolbar = root.createDiv({ cls: 'stratalms-mindmap-toolbar' });
 		const search = toolbar.createEl('input', { type: 'search', placeholder: 'Find a concept' });
 		const fit = toolbar.createEl('button', { text: 'Fit map' });
 		const exportButton = toolbar.createEl('button', { text: 'Export mindmap as PDF' });
 		exportButton.disabled = true;
-		const viewport = root.createDiv({ cls: 'stratalms-markmap-viewport' });
-		const svg = viewport.createSvg('svg', { cls: 'stratalms-markmap' });
-		let markmap: Awaited<ReturnType<typeof import('markmap-view').Markmap.create>> | undefined;
+		const viewport = root.createDiv({ cls: 'stratalms-mindmap-viewport' });
+		let mind: MindElixir | undefined;
 		try {
-			const { Markmap } = await import('markmap-view');
 			if (this.controls !== controls) return;
-			markmap = Markmap.create(svg);
-			const renderedMap = markmap;
-			controls.register(() => renderedMap.destroy());
-			const data = toMarkmap(map.tree);
-			await markmap.setData(data);
-			await markmap.fit();
+			mind = new MindElixir({
+				el: viewport,
+				direction: SIDE,
+				editable: false,
+				contextMenu: false,
+				toolBar: false,
+				keypress: false,
+				compact: true,
+			});
+			controls.register(() => mind?.destroy());
+			const matches = matchingMindmapNodes(map.tree, '');
+			const initError = await mind.init({ nodeData: toMindElixirNode(map.tree, root.ownerDocument, '', matches), direction: SIDE });
+			if (initError) throw initError;
+			mind.scaleFit();
 		} catch (error) {
 			if (this.controls === controls) {
-				root.createEl('p', { text: `Could not render mindmap with Markmap: ${error instanceof Error ? error.message : 'unknown error'}` });
+				root.createEl('p', { text: `Could not render mindmap with Mind Elixir: ${error instanceof Error ? error.message : 'unknown error'}` });
 			}
 			return;
 		}
@@ -60,25 +74,29 @@ export class MindmapView extends ItemView {
 			exportButton.disabled = true;
 			exportButton.setText('Opening PDF export…');
 			void (async () => {
-				const diagram = await renderMindmapImage(root.ownerDocument, map.tree);
-				if (this.controls !== controls) return;
-				const markdown = `# ${markdownLabel(map.title)}\n\n${diagram}\n`;
-				await exportNoteAsPdf(this.app, map.dataFolder, `StrataLMS mindmap ${map.activityId}`, markdown);
+				const png = await renderMindmapPng(root.ownerDocument, map.tree);
+				const imageName = `Mindmap-${map.activityId}-${crypto.randomUUID()}.png`;
+				const imagePath = `${map.dataFolder}/${imageName}`;
+				const image = await this.app.vault.createBinary(imagePath, png);
+				try {
+					if (this.controls !== controls) return;
+					const markdown = `# ${markdownLabel(map.title)}\n\n![[${image.name}]]\n`;
+					await exportNoteAsPdf(this.app, map.dataFolder, `StrataLMS mindmap ${map.activityId}`, markdown);
+				} finally {
+					if (this.app.vault.getAbstractFileByPath(image.path) === image) await this.app.vault.delete(image);
+				}
 			})().catch(showError).finally(() => {
 				exportButton.disabled = false;
 				exportButton.setText('Export mindmap as PDF');
 			});
 		});
-		controls.registerDomEvent(fit, 'click', () => markmap?.fit());
-		controls.registerDomEvent(search, 'input', () => {
+		controls.registerDomEvent(fit, 'click', () => mind?.scaleFit());
+		controls.registerDomEvent(search, 'input', async () => {
 			const query = search.value.trim();
 			const matches = matchingMindmapNodes(map.tree, query);
-			const filtered = (node: MindmapNode): IPureNode => ({
-				content: node.label,
-				children: node.children.filter(child => matches.get(child)).map(child => filtered(child)),
-				payload: { fold: 0 },
-			});
-			void markmap?.setData(query ? filtered(map.tree) : toMarkmap(map.tree)).then(() => markmap?.fit());
+			if (!mind) return;
+			mind.refresh({ nodeData: toMindElixirNode(map.tree, root.ownerDocument, query, matches), direction: SIDE });
+			mind.scaleFit();
 		});
 	}
 

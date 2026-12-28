@@ -40,7 +40,7 @@ async function launchBuiltInPdfExport(app: App, doc: Document): Promise<void> {
 		throw new Error('Obsidian’s built-in PDF export command is unavailable. Update Obsidian and try again.');
 	}
 	const modal = await waitForExportModal(doc, existing);
-	await waitForModalClose(doc, modal);
+	await waitForPdfExportCompletion(doc, modal);
 }
 
 function waitForExportModal(doc: Document, existing: ReadonlySet<HTMLElement>): Promise<HTMLElement> {
@@ -63,14 +63,49 @@ function waitForExportModal(doc: Document, existing: ReadonlySet<HTMLElement>): 
 	});
 }
 
-function waitForModalClose(doc: Document, modal: HTMLElement): Promise<void> {
-	if (!modal.isConnected) return Promise.resolve();
-	return new Promise(resolve => {
-		const observer = new MutationObserver(() => {
-			if (modal.isConnected) return;
+function waitForPdfExportCompletion(doc: Document, modal: HTMLElement): Promise<void> {
+	return new Promise((resolve, reject) => {
+		const existingNotices = new Set(Array.from(doc.querySelectorAll<HTMLElement>('.notice')));
+		const view = doc.defaultView;
+		let saveRequested = false;
+		let timeout: number | undefined;
+		let finished = false;
+		const observer = new MutationObserver(check);
+		const finish = (error?: Error) => {
+			if (finished) return;
+			finished = true;
+			if (timeout !== undefined) view?.clearTimeout(timeout);
 			observer.disconnect();
-			resolve();
-		});
-		observer.observe(doc.body, { childList: true, subtree: true });
+			modal.removeEventListener('click', onClick, true);
+			doc.removeEventListener('keydown', onKeydown, true);
+			if (error) reject(error); else resolve();
+		};
+		const onClick = (event: MouseEvent) => {
+			const target = event.target instanceof Element ? event.target : undefined;
+			const button = target?.closest('button');
+			if (!button || !modal.contains(button)) return;
+			if (button.classList.contains('mod-cta')) {
+				saveRequested = true;
+				return;
+			}
+			if (button.classList.contains('modal-close-button') || /cancel|close/i.test(button.textContent ?? '')) finish();
+		};
+		const onKeydown = (event: KeyboardEvent) => {
+			if (event.key === 'Escape' && modal.isConnected) finish();
+		};
+		function check() {
+			const notice = Array.from(doc.querySelectorAll<HTMLElement>('.notice')).find(item => !existingNotices.has(item));
+			const message = notice?.textContent?.trim() ?? '';
+			if (message.startsWith('PDF Saved to ')) { finish(); return; }
+			if (message === 'Failed to save PDF.') { finish(new Error('Obsidian failed to save the mindmap PDF.')); return; }
+			if (!modal.isConnected) {
+				if (!saveRequested) { finish(); return; }
+				if (timeout === undefined) timeout = view?.setTimeout(() => finish(new Error('Timed out waiting for Obsidian to finish saving the PDF.')), 120000);
+			}
+		}
+		modal.addEventListener('click', onClick, true);
+		doc.addEventListener('keydown', onKeydown, true);
+		observer.observe(doc.body, { childList: true, subtree: true, characterData: true });
+		check();
 	});
 }
