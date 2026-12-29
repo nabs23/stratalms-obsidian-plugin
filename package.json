@@ -28,6 +28,7 @@
 		"typescript-eslint": "^8.59.1"
 	},
 	"dependencies": {
-		"mind-elixir": "^6.0.4"
+		"markmap-common": "^0.18.9",
+		"markmap-view": "^0.18.13"
 	}
 }
