@@ -56,3 +56,30 @@ Question and option IDs may be strings or integers and are stored as strings. Th
 Run `npm install`, then `npm run build`, `npm run lint`, and `npm test`. For watch mode run `npm run dev`. The build copies the plugin files to the included sample vault. Open `sample-vault/` in Obsidian and enable **StrataLMS** under **Settings → Community plugins**.
 
 Each GitHub release also includes `stratalms-sample-vault.zip`, a clean vault template with that release's built plugin installed and enabled. Extract it and open the extracted folder in Obsidian.
+
+## Create a release from the CLI
+
+Commit the release changes to `main`, then run the checks and build:
+
+```bash
+npm ci
+npm run lint
+npm test
+npm run build
+npm run validate-release
+```
+
+Bump the patch version (use `minor` or `major` when appropriate). The `version` script updates `manifest.json` and `versions.json`; npm updates `package.json` and `package-lock.json`, then creates a version commit and a tag without a `v` prefix.
+
+```bash
+npm version patch --tag-version-prefix=""
+git push origin main --follow-tags
+```
+
+Pushing the tag starts the release workflow. It builds and validates the release files, packages the sample vault, and creates a draft release with the assets attached. After the workflow finishes, publish the draft from the CLI:
+
+```bash
+gh release edit 1.1.1 --draft=false
+```
+
+Replace `1.1.1` with the version created by `npm version`.
