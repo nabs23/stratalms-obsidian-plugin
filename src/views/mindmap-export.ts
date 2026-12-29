@@ -10,7 +10,7 @@ function toMindElixirNode(node: MindmapNode, doc: Document): NodeObj {
 }
 
 
-function renderPng(doc: Document, map: HTMLElement, tree: MindmapNode): ArrayBuffer {
+function renderPng(doc: Document, map: HTMLElement, tree: MindmapNode): string {
 	const view = doc.defaultView;
 	if (!view) throw new Error('The mindmap window is unavailable.');
 	const mapCanvas = map.querySelector<HTMLElement>('.map-canvas');
@@ -110,15 +110,12 @@ function renderPng(doc: Document, map: HTMLElement, tree: MindmapNode): ArrayBuf
 		}
 	};
 	draw(root);
-	const encoded = canvas.toDataURL('image/png').split(',')[1];
-	if (!encoded) throw new Error('Could not encode the mindmap image for PDF export.');
-	const binary = view.atob(encoded);
-	const png = new Uint8Array(binary.length);
-	for (let index = 0; index < binary.length; index++) png[index] = binary.charCodeAt(index);
-	return png.buffer;
+	const png = canvas.toDataURL('image/png');
+	if (!png.startsWith('data:image/png;base64,')) throw new Error('Could not encode the mindmap image for PDF export.');
+	return png;
 }
 
-export async function renderMindmapPng(doc: Document, tree: MindmapNode): Promise<ArrayBuffer> {
+export async function renderMindmapImage(doc: Document, tree: MindmapNode): Promise<string> {
 	if (!doc.defaultView) throw new Error('The mindmap window is unavailable.');
 	const host = doc.createElement('div');
 	host.className = 'stratalms-mindmap-export';

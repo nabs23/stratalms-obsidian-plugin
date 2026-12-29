@@ -6,7 +6,7 @@ import { matchingMindmapNodes, type MindmapNode } from '../study/mindmap';
 import { showError } from '../storage/vault';
 import { markdownLabel } from '../converters/markdown';
 import { exportNoteAsPdf } from '../markdown/pdf-export';
-import { renderMindmapPng } from './mindmap-export';
+import { renderMindmapImage } from './mindmap-export';
 
 export const MINDMAP_VIEW = 'stratalms-mindmap';
 
@@ -74,17 +74,10 @@ export class MindmapView extends ItemView {
 			exportButton.disabled = true;
 			exportButton.setText('Opening PDF export…');
 			void (async () => {
-				const png = await renderMindmapPng(root.ownerDocument, map.tree);
-				const imageName = `Mindmap-${map.activityId}-${crypto.randomUUID()}.png`;
-				const imagePath = `${map.dataFolder}/${imageName}`;
-				const image = await this.app.vault.createBinary(imagePath, png);
-				try {
-					if (this.controls !== controls) return;
-					const markdown = `# ${markdownLabel(map.title)}\n\n![[${image.name}]]\n`;
-					await exportNoteAsPdf(this.app, map.dataFolder, `StrataLMS mindmap ${map.activityId}`, markdown);
-				} finally {
-					if (this.app.vault.getAbstractFileByPath(image.path) === image) await this.app.vault.delete(image);
-				}
+				const diagram = await renderMindmapImage(root.ownerDocument, map.tree);
+				if (this.controls !== controls) return;
+				const markdown = `# ${markdownLabel(map.title)}\n\n<img alt="Mindmap" src="${diagram}">\n`;
+				await exportNoteAsPdf(this.app, map.dataFolder, `StrataLMS mindmap ${map.activityId}`, markdown);
 			})().catch(showError).finally(() => {
 				exportButton.disabled = false;
 				exportButton.setText('Export mindmap as PDF');
